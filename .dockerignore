@@ -1,0 +1,12 @@
+# Only what is listed here goes to Docker. Saves (data/), backups/, node_modules and .git stay out by default.
+*
+!package.json
+!package-lock.json
+!server
+!shared
+!public
+!tests
+!README.md
+tests/shots
+**/.DS_Store
+**/*.log

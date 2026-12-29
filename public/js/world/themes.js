@@ -1,0 +1,115 @@
+// Look and terrain settings per theme. Colours of land and sky come from the track palette.
+// sunAz: direction towards the sun in the xz plane (0 = +x, PI/2 = +z). fog: [near, far, max].
+// mtn: painted 3D range on the horizon. land: how the ground rises away from the road.
+
+import { MORE } from './themes2.js';
+
+export const THEMES = {
+  alps: {
+    sunAz: -2.35, sunEl: 0.27, sunI: 3.6, sky: 2.3, hemi: ['#c9b0e8', '#8d7468'], fog: [160, 1500, 0.86], glow: 1.1,
+    clouds: { amount: 0.42, lit: '#ffb48f', shade: '#8d5a9a', scale: 1.0 },
+    mtn: { r0: 760, base: -40, amp: 400, freq: 3.2, snow: 0.46, rock: '#6a5a78', rockLit: '#d9786a', snowLit: '#ffc0a2', snowShade: '#7f78c0', foot: '#4d5c5a', haze: 0.5,
+      peaks: [{ a: 0.13, r: 1420, h: 740, w: 430, horn: 0.66 }, { a: 0.62, r: 1350, h: 520, w: 400 }, { a: -0.36, r: 1350, h: 500, w: 380 }, { a: 1.35, r: 1300, h: 540, w: 400 }, { a: 2.0, r: 1350, h: 460, w: 360 }, { a: 2.6, r: 1400, h: 640, w: 420, horn: 0.6 }, { a: 3.4, r: 1400, h: 520, w: 400 }, { a: 4.2, r: 1400, h: 470, w: 380 }, { a: 5.1, r: 1400, h: 500, w: 400 }] },
+    land: { base: 4, amp: 84, freq: 0.0056, ridge: 0.75, near: 6, far: 190, hill: 7, hillFreq: 0.02, inside: 0.35, snowline: 78 },
+    rockSlope: 0.72, rock: '#7d6f7c', snowCol: '#ffe9e0',
+  },
+  glacier: {
+    sunAz: 2.2, sunEl: 0.5, sunI: 2.6, sky: 1.5, hemi: ['#a9dcff', '#8fc3e0'], fog: [120, 1300, 0.9], glow: 0.7,
+    clouds: { amount: 0.36, lit: '#ffffff', shade: '#a9d3ec', scale: 1.1 },
+    mtn: { r0: 900, base: -30, amp: 300, freq: 3.0, snow: 0.06, rock: '#5a7d9c', rockLit: '#86a9c2', snowLit: '#ffffff', snowShade: '#8fc6ea', foot: '#d2ecf7', haze: 0.5,
+      peaks: [{ a: 0.35, r: 1400, h: 560, w: 420 }, { a: 1.25, r: 1400, h: 600, w: 380, horn: 0.8 }, { a: 2.3, r: 1400, h: 480, w: 400 }, { a: 3.0, r: 1400, h: 440, w: 360 }, { a: 3.8, r: 1400, h: 560, w: 400 }, { a: 5.2, r: 1400, h: 500, w: 420, horn: 0.5 }] },
+    land: { base: 12, amp: 40, freq: 0.007, ridge: 0.5, near: 8, far: 170, hill: 5, hillFreq: 0.03, inside: 0.7, crevasse: 1 },
+    rockSlope: 0.6, rock: '#6fb9e4',
+    water: { mode: 'low', y: -2, deep: '#0f6f9e', shallow: '#6fe0ee', foam: '#ffffff' },
+  },
+  meadow: {
+    sunAz: 2.5, sunEl: 0.75, sunI: 2.9, sky: 1.35, hemi: ['#b7dcff', '#8fae62'], fog: [220, 1700, 0.8], glow: 0.55,
+    clouds: { amount: 0.44, lit: '#ffffff', shade: '#b4d4ee', scale: 1.0 },
+    mtn: { r0: 820, base: -20, amp: 280, freq: 3.4, snow: 0.42, rock: '#6f8296', rockLit: '#a9b2b4', snowLit: '#ffffff', snowShade: '#a9c6e6', foot: '#5f9a55', haze: 0.42,
+      peaks: [{ a: 0.1, r: 1450, h: 470, w: 330 }, { a: 0.8, r: 1500, h: 380, w: 280 }, { a: 1.9, r: 1450, h: 430, w: 330, horn: 0.4 }, { a: 3.1, r: 1500, h: 420, w: 300 }, { a: 4.4, r: 1450, h: 400, w: 330 }, { a: 5.3, r: 1500, h: 360, w: 300 }] },
+    land: { base: 6, amp: 60, freq: 0.0045, ridge: 0.25, near: 8, far: 240, hill: 5, hillFreq: 0.012, inside: 0.1, snowline: 999 },
+    rockSlope: 0.85, rock: '#94938a', flowers: true,
+    water: { mode: 'inside', y: 0, from: 22, deep: '#0e7f8c', shallow: '#5fe0c8', foam: '#f4fff8' },
+  },
+  fjord: {
+    sunAz: 1.35, sunEl: 0.2, sunI: 3.0, sky: 2.0, hemi: ['#c4cbe8', '#7f938c'], fog: [70, 1050, 0.92], glow: 1.0,
+    clouds: { amount: 0.46, lit: '#ffe3cc', shade: '#8b93b4', scale: 0.8 },
+    mtn: { r0: 760, base: -30, amp: 300, freq: 2.8, snow: 0.6, rock: '#56698a', rockLit: '#a58f96', snowLit: '#ffe6d6', snowShade: '#97a6cc', foot: '#4a6a66', haze: 0.5,
+      peaks: [{ a: 0.3, r: 1300, h: 440, w: 380 }, { a: 1.1, r: 1350, h: 380, w: 260 }, { a: 1.95, r: 1300, h: 430, w: 300 }, { a: 3.0, r: 1250, h: 430, w: 380 }, { a: 4.2, r: 1350, h: 400, w: 330 }, { a: 5.3, r: 1300, h: 370, w: 330 }] },
+    land: { base: 8, amp: 130, freq: 0.0055, ridge: 0.75, near: 10, far: 170, hill: 5, hillFreq: 0.02, inside: 0, snowline: 118 },
+    rockSlope: 0.8, rock: '#6b7180', snowCol: '#f2ecf2',
+    water: { mode: 'inside', y: 0, from: 13, deep: '#17394f', shallow: '#3d7f8c', foam: '#e6f0f4' },
+  },
+  aurora: {
+    sunAz: 1.0, sunEl: 0.6, sunI: 1.6, sky: 1.4, hemi: ['#5aa0cc', '#3a5a88'], fog: [90, 1100, 0.86], glow: 0.35, moon: 1,
+    clouds: { amount: 0, lit: '#335577', shade: '#112244', scale: 1 }, stars: 1, aurora: 1,
+    mtn: { r0: 820, base: -30, amp: 240, freq: 3.2, snow: 0.05, rock: '#1a2a52', rockLit: '#2f5078', snowLit: '#8fd0d8', snowShade: '#2f4f8a', foot: '#27466e', haze: 0.42,
+      peaks: [{ a: 0.2, r: 1450, h: 360, w: 300 }, { a: 1.3, r: 1500, h: 420, w: 330, horn: 0.5 }, { a: 2.7, r: 1400, h: 330, w: 300 }, { a: 4.1, r: 1450, h: 380, w: 330 }, { a: 5.4, r: 1450, h: 330, w: 300 }] },
+    land: { base: 6, amp: 46, freq: 0.006, ridge: 0.35, near: 8, far: 200, hill: 5, hillFreq: 0.018, inside: 0.1 },
+    rockSlope: 0.95, rock: '#5a6fa0', night: 1,
+    water: { mode: 'inside', y: 0, from: 24, deep: '#1c5a86', shallow: '#6fb8d8', foam: '#d9f2ff', ice: 1 },
+  },
+  volcano: {
+    sunAz: 0.5, sunEl: 0.2, sunI: 4.0, sky: 3.0, hemi: ['#d08a86', '#8a5a58'], fog: [90, 1150, 0.9], glow: 1.2,
+    clouds: { amount: 0.6, lit: '#ff7a3c', shade: '#341720', scale: 0.8 },
+    mtn: { r0: 820, base: -30, amp: 170, freq: 3.4, snow: 2, rock: '#2b1a24', rockLit: '#8a3a30', snowLit: '#ff8a4a', snowShade: '#40242e', foot: '#241a22', haze: 0.5,
+      peaks: [{ a: 1.25, r: 1250, h: 560, w: 560, crater: 1 }, { a: 3.2, r: 1500, h: 260, w: 300 }, { a: 4.8, r: 1500, h: 240, w: 330 }, { a: 0.1, r: 1500, h: 250, w: 280 }] },
+    land: { base: 8, amp: 66, freq: 0.0065, ridge: 0.7, near: 8, far: 190, hill: 6, hillFreq: 0.03, inside: 0.6 },
+    rockSlope: 0.6, rock: '#54404a',
+    water: { mode: 'rivers', y: -4, deep: '#ff5a12', shallow: '#ffc23c', foam: '#ffe98a', lava: 1 },
+  },
+  canyon: {
+    sunAz: 2.45, sunEl: 0.62, sunI: 3.1, sky: 1.2, hemi: ['#a8d8ec', '#c98a58'], fog: [220, 1700, 0.85], glow: 0.7,
+    clouds: { amount: 0.24, lit: '#fff6e6', shade: '#e2c0a8', scale: 0.7 },
+    mtn: { r0: 820, base: -20, amp: 60, freq: 4.0, snow: 2, rock: '#b0603c', rockLit: '#eb9a5c', snowLit: '#ffd9a8', snowShade: '#c07850', foot: '#d79a66', haze: 0.5, mesa: 1,
+      peaks: [{ a: 0.2, r: 1300, h: 280, w: 200, mesa: 1 }, { a: 0.55, r: 1450, h: 230, w: 120, mesa: 1 }, { a: 1.5, r: 1400, h: 260, w: 260, mesa: 1 }, { a: 2.5, r: 1350, h: 220, w: 160, mesa: 1 }, { a: 3.4, r: 1400, h: 290, w: 240, mesa: 1 }, { a: 4.5, r: 1450, h: 240, w: 180, mesa: 1 }, { a: 5.6, r: 1350, h: 230, w: 140, mesa: 1 }] },
+    land: { base: 6, amp: 74, freq: 0.0062, ridge: 0.1, near: 16, far: 90, hill: 3, hillFreq: 0.02, inside: 0.9, mesa: 1 },
+    rockSlope: 0.42, rock: '#c2623a', strata: ['#c2623a', '#dd8450', '#a94f35', '#e9a066', '#b85a3a'],
+  },
+  coast: {
+    sunAz: 2.75, sunEl: 0.7, sunI: 3.0, sky: 1.35, hemi: ['#b4e0ff', '#b8a878'], fog: [260, 1900, 0.75], glow: 0.6,
+    clouds: { amount: 0.3, lit: '#ffffff', shade: '#bfe0f2', scale: 0.9 },
+    mtn: { r0: 1500, base: -60, amp: 120, freq: 3.0, snow: 2, rock: '#6f9bb4', rockLit: '#a9c4bc', snowLit: '#ffffff', snowShade: '#88aac0', foot: '#79a8a4', haze: 0.62,
+      peaks: [{ a: 1.4, r: 1900, h: 230, w: 260 }, { a: 2.2, r: 2000, h: 200, w: 300 }, { a: 5.0, r: 2000, h: 160, w: 260 }] },
+    land: { base: 16, amp: 52, freq: 0.0058, ridge: 0.3, near: 10, far: 200, hill: 4, hillFreq: 0.02, inside: 1, outside: 0 },
+    rockSlope: 0.6, rock: '#e8dcc6',
+    water: { mode: 'outside', y: 0, from: 34, deep: '#0a62b4', shallow: '#3fd6d8', foam: '#ffffff' },
+  },
+  blossom: {
+    sunAz: 0.75, sunEl: 0.26, sunI: 3.2, sky: 1.8, hemi: ['#ecd4f4', '#b4b080'], fog: [120, 1350, 0.9], glow: 0.9,
+    clouds: { amount: 0.4, lit: '#fff0ea', shade: '#dba4c8', scale: 0.8 },
+    mtn: { r0: 820, base: -30, amp: 150, freq: 3.0, snow: 2, rock: '#8f86c0', rockLit: '#d3a2be', snowLit: '#fff4f2', snowShade: '#a9a2da', foot: '#9fa88e', haze: 0.62,
+      peaks: [{ a: 0.12, r: 1600, h: 600, w: 640, cone: 1, snow: 0.6 }, { a: 2.2, r: 1400, h: 200, w: 300 }, { a: 4.0, r: 1400, h: 220, w: 330 }] },
+    land: { base: 9, amp: 42, freq: 0.0062, ridge: 0.1, near: 8, far: 200, hill: 6, hillFreq: 0.014, inside: 0.7, terrace: 1 },
+    rockSlope: 0.95, rock: '#8f8a80', flowers: true,
+    water: { mode: 'low', y: 1.5, deep: '#4b8fa8', shallow: '#a9dcd6', foam: '#fff4f8' },
+  },
+  city: {
+    sunAz: 1.1, sunEl: 0.7, sunI: 1.1, sky: 2.0, hemi: ['#7a68d8', '#4a3080'], fog: [70, 900, 0.86], glow: 0.15,
+    clouds: { amount: 0.42, lit: '#6a2f96', shade: '#160f38', scale: 0.7 }, stars: 0.25,
+    mtn: null,
+    land: { base: 2.4, amp: 0, freq: 0.01, ridge: 0, near: 10, far: 100, hill: 0, hillFreq: 0.02, inside: 1, flat: 1 },
+    rockSlope: 9, rock: '#22223c', night: 1, wet: 0.75,
+    water: { mode: 'south', y: 0, deep: '#0a0c2a', shallow: '#1c2a5c', foam: '#3a4a9c' },
+  },
+  jungle: {
+    sunAz: 2.1, sunEl: 0.7, sunI: 1.7, sky: 1.35, hemi: ['#a4d0b8', '#3f5a3a'], fog: [40, 620, 0.94], glow: 0.3,
+    clouds: { amount: 0.66, lit: '#8fb09c', shade: '#2a4a4c', scale: 0.8 },
+    mtn: { r0: 700, base: -30, amp: 230, freq: 4.2, snow: 2, rock: '#33604e', rockLit: '#5d8f6a', snowLit: '#ffffff', snowShade: '#4a7a68', foot: '#33604a', haze: 0.66,
+      peaks: [{ a: 0.3, r: 1050, h: 360, w: 190 }, { a: 1.2, r: 1100, h: 400, w: 220 }, { a: 2.5, r: 1050, h: 340, w: 200 }, { a: 4.0, r: 1100, h: 380, w: 200 }, { a: 5.2, r: 1050, h: 330, w: 200 }] },
+    land: { base: 8, amp: 52, freq: 0.0072, ridge: 0.4, near: 8, far: 150, hill: 5, hillFreq: 0.025, inside: 0.7 },
+    rockSlope: 0.95, rock: '#55604f', wet: 0.4,
+    water: { mode: 'low', y: 2, deep: '#22594c', shallow: '#5a9a78', foam: '#dcefd8' },
+  },
+  salt: {
+    sunAz: 0.42, sunEl: 0.12, sunI: 2.6, sky: 1.5, hemi: ['#c9a8e4', '#e8b8b0'], fog: [240, 2100, 0.7], glow: 1.25,
+    clouds: { amount: 0.42, lit: '#ffc09a', shade: '#b0689e', scale: 0.9 },
+    mtn: { r0: 1300, base: -4, amp: 120, freq: 3.6, snow: 2, rock: '#6a4f92', rockLit: '#d9808e', snowLit: '#ffe0d0', snowShade: '#8a70b8', foot: '#a878a6', haze: 0.5,
+      peaks: [{ a: 0.8, r: 1900, h: 230, w: 330 }, { a: 2.0, r: 1950, h: 270, w: 380 }, { a: 3.9, r: 1900, h: 230, w: 330 }, { a: 5.4, r: 1950, h: 210, w: 300 }] },
+    land: { base: 0.8, amp: 0, freq: 0.01, ridge: 0, near: 10, far: 100, hill: 0, hillFreq: 0.02, inside: 1, flat: 1 },
+    rockSlope: 9, rock: '#cdb4c8', mirror: 1,
+    water: { mode: 'all', y: 0.9, deep: '#b98fc4', shallow: '#f0d4dc', foam: '#ffffff', mirror: 1 },
+  },
+};
+Object.assign(THEMES, MORE);
+export const themeOf = (def) => THEMES[def.theme] || THEMES.meadow;

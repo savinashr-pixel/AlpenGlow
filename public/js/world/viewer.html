@@ -1,0 +1,23 @@
+<!doctype html><meta charset="utf-8"><title>World viewer</title>
+<style>body{margin:0;background:#111;overflow:hidden}canvas{display:block}</style>
+<script type="importmap">{"imports":{"three":"/vendor/three/build/three.module.js","three/addons/":"/vendor/three/examples/jsm/"}}</script>
+<script type="module">
+// Development viewer: ?track=<id>&t=0..1&cam=chase&q=high&run=1, or ?garage=<body>. Drives fake cars, no physics.
+import * as THREE from 'three';
+import { TRACKS } from '/shared/tracks.js'; import { buildTrack } from '/shared/track.js'; import { CARS } from '/shared/catalog.js';
+import { createWorld, createGarage } from './index.js';
+const q = new URLSearchParams(location.search), r = new THREE.WebGLRenderer({ antialias: true }); r.setSize(innerWidth, innerHeight); document.body.append(r.domElement); r.info.autoReset = false; window.renderer = r; window.THREE = THREE;
+var w, T, st, cars, g;
+window.showGarage = (body, color, n = 40) => { if (!g) { g = createGarage({ renderer: r }); g.resize(innerWidth, innerHeight); } g.setCar(body, color); for (let i = 0; i < n; i++) g.update(0.03); g.render(); };
+const place = (t) => cars.forEach((c, i) => { const s = t * T.length + (i ? 9 + i * 7 : 0), d = i ? ((i * 37) % 9) - 4 : 0, p = T.toWorld(s, d, 0), a = T.sampleAt(s); Object.assign(c, { s: ((s % T.length) + T.length) % T.length, d, pos: p, heading: Math.atan2(a.tangent.x, a.tangent.z), pitch: Math.asin(a.tangent.y), roll: Math.asin(-a.right.y), speed: 70, steer: Math.max(-1, Math.min(1, a.curvature * 60)) }); });
+window.load = (id, quality = 'high') => { w?.dispose(); T = buildTrack(TRACKS.find((x) => x.id === id)); cars = Array.from({ length: 20 }, (_, i) => { const c = CARS[(i * 5 + 6) % CARS.length]; return { id: 'c' + i, isPlayer: !i, carId: c.id, color: c.colors[i % c.colors.length], drift: 0, nitroActive: false, place: i + 1, height: 0 }; }); st = { phase: 'racing', countdown: 0, cars, pickups: [], events: [] }; place(0); w = createWorld({ renderer: r, track: T, raceState: st, quality }); window.world = w; window.track = T; return w.buildMs; };
+// cam 'cut0' / 'cut1' drives into a shortcut (t = 0..1 along it), 'fly' looks from above
+window.shot = (t, cam = 'chase', nitro = false) => { if (cam.startsWith('cut')) return shotCut(t, +cam[3]); if (cam === 'fly') return shotFly(t); w.setCamera(cam); cars[0].nitroActive = nitro; for (let i = 0; i < 24; i++) { place(t - 0.0004 * (23 - i)); w.update(st, 0.05); } r.info.reset(); w.render(); return { calls: r.info.render.calls, tris: r.info.render.triangles }; };
+const done = () => { r.info.reset(); w.render(); return { calls: r.info.render.calls, tris: r.info.render.triangles }; };
+window.shotCut = (u, k) => { const c = T.shortcuts[k]; w.setCamera('chase'); for (let i = 0; i < 24; i++) { place((c.from - 60) / T.length); const q = c.length * u - (23 - i) * 1.5, a = c.path.sampleAt(q); Object.assign(cars[0], { branch: c.id, q, s: c.from, d: 0, pos: { ...a.pos }, heading: Math.atan2(a.tangent.x, a.tangent.z), pitch: Math.asin(a.tangent.y), roll: Math.asin(-a.right.y) }); w.update(st, 0.05); } cars[0].branch = null; return done(); };
+window.lap = (t) => { place(t); w.update(st, 1 / 60); return done(); };
+window.shotFly = (t) => { w.setCamera('chase'); for (let i = 0; i < 8; i++) { place(t); w.update(st, 0.05); } const s = T.sampleAt(t * T.length), p = s.pos, y = p.y + 55; w.camera.position.set(p.x - s.tangent.x * 95, y, p.z - s.tangent.z * 95); w.camera.up.set(0, 1, 0); w.camera.lookAt(p.x + s.tangent.x * 40, p.y, p.z + s.tangent.z * 40); w.camera.updateMatrixWorld(); return done(); };
+if (q.get('garage')) showGarage(q.get('garage'), q.get('color') || '#ff5a36');
+else if (q.get('track')) { load(q.get('track'), q.get('q') || 'high'); let t = +(q.get('t') || 0), l = performance.now(); w.setCamera(q.get('cam') || 'chase'); const f = (n) => { const dt = Math.min(0.05, (n - l) / 1000); l = n; if (q.get('run')) t += (dt * 60) / T.length; place(t); w.update(st, dt); r.info.reset(); w.render(); requestAnimationFrame(f); }; requestAnimationFrame(f); }
+window.ready = true;
+</script>

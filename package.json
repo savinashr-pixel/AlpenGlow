@@ -1,0 +1,19 @@
+{
+  "name": "alpenglow-gp",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node server/index.js",
+    "test": "node --test tests/*.test.js",
+    "e2e": "node tests/e2e.mjs",
+    "check": "node tests/helpers/unlock-check.mjs && node tests/helpers/map-check.mjs && node tests/helpers/roam-check.mjs && node tests/helpers/v3-check.mjs && node tests/helpers/activities-check.mjs",
+    "pack": "node server/pack.mjs"
+  },
+  "dependencies": {
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "puppeteer-core": "^26.3.0"
+  }
+}

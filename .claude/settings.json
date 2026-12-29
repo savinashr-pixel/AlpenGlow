@@ -1,0 +1,14 @@
+{
+    "enabledPlugins":{
+        "web-engines@awesome-gamedev-agent-skills": true,
+    "disciplines@awesome-gamedev-agent-skills": true,
+    "playwright@claude-plugins-official": true,
+    "context7@claude-plugins-official": true,
+    "typescript-lsp@claude-plugins-official": true
+    },
+
+    "env" : {
+        "CLAUDE_CODE_EXPERIMENTAL_AGENTS_TEAM":1
+    },
+    "teammateMode" : "in-process"
+}

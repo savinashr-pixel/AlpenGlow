@@ -1,0 +1,550 @@
+{
+ "version": 1,
+ "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+ "name": "Old Friend",
+ "credits": 23629,
+ "ownedCars": [
+  "nibbin",
+  "tarnhopper"
+ ],
+ "selectedCar": "tarnhopper",
+ "colors": {
+  "nibbin": "#3ec9ff"
+ },
+ "upgrades": {
+  "nibbin": {
+   "engine": 0,
+   "tyres": 0,
+   "nitro": 0,
+   "tank": 0
+  },
+  "tarnhopper": {
+   "engine": 1,
+   "tyres": 0,
+   "nitro": 0,
+   "tank": 0
+  }
+ },
+ "trackResults": {
+  "smaragd-lakes": {
+   "bestPos": 1,
+   "bestLap": 45.5,
+   "bestTime": 140,
+   "stars": 3,
+   "coins": 20
+  },
+  "blossom-hills": {
+   "bestPos": 1,
+   "bestLap": 45.5,
+   "bestTime": 140,
+   "stars": 3,
+   "coins": 20
+  },
+  "alpine-pass": {
+   "bestPos": 1,
+   "bestLap": 45.5,
+   "bestTime": 140,
+   "stars": 3,
+   "coins": 20
+  },
+  "fjord-line": {
+   "bestPos": 1,
+   "bestLap": 45.5,
+   "bestTime": 140,
+   "stars": 3,
+   "coins": 20
+  },
+  "cliff-coast": {
+   "bestPos": 1,
+   "bestLap": 45.5,
+   "bestTime": 140,
+   "stars": 3,
+   "coins": 20
+  },
+  "glacier-run": {
+   "bestPos": 1,
+   "bestLap": 45.5,
+   "bestTime": 140,
+   "stars": 3,
+   "coins": 20
+  },
+  "salt-mirror": {
+   "bestPos": 1,
+   "bestLap": 45.5,
+   "bestTime": 140,
+   "stars": 3,
+   "coins": 20
+  },
+  "red-canyon": {
+   "bestPos": 1,
+   "bestLap": 45.5,
+   "bestTime": 140,
+   "stars": 3,
+   "coins": 20
+  },
+  "ember-caldera": {
+   "bestPos": 1,
+   "bestLap": 45.5,
+   "bestTime": 140,
+   "stars": 3,
+   "coins": 20
+  }
+ },
+ "cupResults": {},
+ "cup": {
+  "cupId": "coldwater",
+  "results": [
+   {
+    "trackId": "fjord-line",
+    "position": 2,
+    "totalCars": 20,
+    "carId": "tarnhopper",
+    "standings": [
+     {
+      "name": "Rival 1",
+      "carId": "nibbin",
+      "isPlayer": false,
+      "place": 1
+     },
+     {
+      "name": "Old Friend",
+      "carId": "tarnhopper",
+      "isPlayer": true,
+      "place": 2
+     },
+     {
+      "name": "Rival 2",
+      "carId": "nibbin",
+      "isPlayer": false,
+      "place": 3
+     },
+     {
+      "name": "Rival 3",
+      "carId": "nibbin",
+      "isPlayer": false,
+      "place": 4
+     },
+     {
+      "name": "Rival 4",
+      "carId": "nibbin",
+      "isPlayer": false,
+      "place": 5
+     },
+     {
+      "name": "Rival 5",
+      "carId": "nibbin",
+      "isPlayer": false,
+      "place": 6
+     },
+     {
+      "name": "Rival 6",
+      "carId": "nibbin",
+      "isPlayer": false,
+      "place": 7
+     },
+     {
+      "name": "Rival 7",
+      "carId": "nibbin",
+      "isPlayer": false,
+      "place": 8
+     },
+     {
+      "name": "Rival 8",
+      "carId": "nibbin",
+      "isPlayer": false,
+      "place": 9
+     },
+     {
+      "name": "Rival 9",
+      "carId": "nibbin",
+      "isPlayer": false,
+      "place": 10
+     },
+     {
+      "name": "Rival 10",
+      "carId": "nibbin",
+      "isPlayer": false,
+      "place": 11
+     },
+     {
+      "name": "Rival 11",
+      "carId": "nibbin",
+      "isPlayer": false,
+      "place": 12
+     },
+     {
+      "name": "Rival 12",
+      "carId": "nibbin",
+      "isPlayer": false,
+      "place": 13
+     },
+     {
+      "name": "Rival 13",
+      "carId": "nibbin",
+      "isPlayer": false,
+      "place": 14
+     },
+     {
+      "name": "Rival 14",
+      "carId": "nibbin",
+      "isPlayer": false,
+      "place": 15
+     },
+     {
+      "name": "Rival 15",
+      "carId": "nibbin",
+      "isPlayer": false,
+      "place": 16
+     },
+     {
+      "name": "Rival 16",
+      "carId": "nibbin",
+      "isPlayer": false,
+      "place": 17
+     },
+     {
+      "name": "Rival 17",
+      "carId": "nibbin",
+      "isPlayer": false,
+      "place": 18
+     },
+     {
+      "name": "Rival 18",
+      "carId": "nibbin",
+      "isPlayer": false,
+      "place": 19
+     },
+     {
+      "name": "Rival 19",
+      "carId": "nibbin",
+      "isPlayer": false,
+      "place": 20
+     }
+    ]
+   }
+  ]
+ },
+ "settings": {
+  "master": 0.5,
+  "music": 0.2,
+  "sfx": 0.9,
+  "quality": "medium",
+  "camera": "hood",
+  "units": "mph",
+  "difficulty": "hard",
+  "autoThrottle": true,
+  "shake": true,
+  "keys": null
+ },
+ "stats": {
+  "races": 18,
+  "wins": 17
+ },
+ "recentResults": [
+  {
+   "id": "old-qf07un2o2fk",
+   "rewards": {
+    "credits": 1300,
+    "stars": 3,
+    "newStars": 0,
+    "unlocks": [],
+    "breakdown": {
+     "race": 1260,
+     "coins": 40,
+     "stars": 0,
+     "cup": 0
+    },
+    "isLapRecord": false,
+    "cup": null
+   }
+  },
+  {
+   "id": "old-ygr63h5leu",
+   "rewards": {
+    "credits": 1300,
+    "stars": 3,
+    "newStars": 0,
+    "unlocks": [],
+    "breakdown": {
+     "race": 1260,
+     "coins": 40,
+     "stars": 0,
+     "cup": 0
+    },
+    "isLapRecord": false,
+    "cup": null
+   }
+  },
+  {
+   "id": "old-mm6wvg1cs",
+   "rewards": {
+    "credits": 1300,
+    "stars": 3,
+    "newStars": 0,
+    "unlocks": [],
+    "breakdown": {
+     "race": 1260,
+     "coins": 40,
+     "stars": 0,
+     "cup": 0
+    },
+    "isLapRecord": false,
+    "cup": null
+   }
+  },
+  {
+   "id": "old-tx5fyzv7hnb",
+   "rewards": {
+    "credits": 1300,
+    "stars": 3,
+    "newStars": 0,
+    "unlocks": [],
+    "breakdown": {
+     "race": 1260,
+     "coins": 40,
+     "stars": 0,
+     "cup": 0
+    },
+    "isLapRecord": false,
+    "cup": null
+   }
+  },
+  {
+   "id": "old-9b5obggjpfg",
+   "rewards": {
+    "credits": 1300,
+    "stars": 3,
+    "newStars": 0,
+    "unlocks": [],
+    "breakdown": {
+     "race": 1260,
+     "coins": 40,
+     "stars": 0,
+     "cup": 0
+    },
+    "isLapRecord": false,
+    "cup": null
+   }
+  },
+  {
+   "id": "old-3x84704r9gj",
+   "rewards": {
+    "credits": 1300,
+    "stars": 3,
+    "newStars": 0,
+    "unlocks": [],
+    "breakdown": {
+     "race": 1260,
+     "coins": 40,
+     "stars": 0,
+     "cup": 0
+    },
+    "isLapRecord": false,
+    "cup": null
+   }
+  },
+  {
+   "id": "old-fqv79onifsu",
+   "rewards": {
+    "credits": 1300,
+    "stars": 3,
+    "newStars": 0,
+    "unlocks": [],
+    "breakdown": {
+     "race": 1260,
+     "coins": 40,
+     "stars": 0,
+     "cup": 0
+    },
+    "isLapRecord": false,
+    "cup": null
+   }
+  },
+  {
+   "id": "old-qq2n99kk3d",
+   "rewards": {
+    "credits": 1183,
+    "stars": 2,
+    "newStars": 0,
+    "unlocks": [],
+    "breakdown": {
+     "race": 1143,
+     "coins": 40,
+     "stars": 0,
+     "cup": 0
+    },
+    "isLapRecord": false,
+    "cup": {
+     "cupId": "coldwater",
+     "position": 2,
+     "complete": false,
+     "prize": 0,
+     "racesDone": 1,
+     "racesTotal": 3,
+     "standings": [
+      {
+       "name": "Rival 1",
+       "carId": "nibbin",
+       "isPlayer": false,
+       "points": 25,
+       "wins": 1,
+       "place": 1
+      },
+      {
+       "name": "Old Friend",
+       "carId": "tarnhopper",
+       "isPlayer": true,
+       "points": 20,
+       "wins": 0,
+       "place": 2
+      },
+      {
+       "name": "Rival 2",
+       "carId": "nibbin",
+       "isPlayer": false,
+       "points": 17,
+       "wins": 0,
+       "place": 3
+      },
+      {
+       "name": "Rival 3",
+       "carId": "nibbin",
+       "isPlayer": false,
+       "points": 15,
+       "wins": 0,
+       "place": 4
+      },
+      {
+       "name": "Rival 4",
+       "carId": "nibbin",
+       "isPlayer": false,
+       "points": 13,
+       "wins": 0,
+       "place": 5
+      },
+      {
+       "name": "Rival 5",
+       "carId": "nibbin",
+       "isPlayer": false,
+       "points": 11,
+       "wins": 0,
+       "place": 6
+      },
+      {
+       "name": "Rival 6",
+       "carId": "nibbin",
+       "isPlayer": false,
+       "points": 10,
+       "wins": 0,
+       "place": 7
+      },
+      {
+       "name": "Rival 7",
+       "carId": "nibbin",
+       "isPlayer": false,
+       "points": 9,
+       "wins": 0,
+       "place": 8
+      },
+      {
+       "name": "Rival 8",
+       "carId": "nibbin",
+       "isPlayer": false,
+       "points": 8,
+       "wins": 0,
+       "place": 9
+      },
+      {
+       "name": "Rival 9",
+       "carId": "nibbin",
+       "isPlayer": false,
+       "points": 7,
+       "wins": 0,
+       "place": 10
+      },
+      {
+       "name": "Rival 10",
+       "carId": "nibbin",
+       "isPlayer": false,
+       "points": 6,
+       "wins": 0,
+       "place": 11
+      },
+      {
+       "name": "Rival 11",
+       "carId": "nibbin",
+       "isPlayer": false,
+       "points": 5,
+       "wins": 0,
+       "place": 12
+      },
+      {
+       "name": "Rival 12",
+       "carId": "nibbin",
+       "isPlayer": false,
+       "points": 4,
+       "wins": 0,
+       "place": 13
+      },
+      {
+       "name": "Rival 13",
+       "carId": "nibbin",
+       "isPlayer": false,
+       "points": 3,
+       "wins": 0,
+       "place": 14
+      },
+      {
+       "name": "Rival 14",
+       "carId": "nibbin",
+       "isPlayer": false,
+       "points": 2,
+       "wins": 0,
+       "place": 15
+      },
+      {
+       "name": "Rival 15",
+       "carId": "nibbin",
+       "isPlayer": false,
+       "points": 1,
+       "wins": 0,
+       "place": 16
+      },
+      {
+       "name": "Rival 16",
+       "carId": "nibbin",
+       "isPlayer": false,
+       "points": 0,
+       "wins": 0,
+       "place": 17
+      },
+      {
+       "name": "Rival 17",
+       "carId": "nibbin",
+       "isPlayer": false,
+       "points": 0,
+       "wins": 0,
+       "place": 18
+      },
+      {
+       "name": "Rival 18",
+       "carId": "nibbin",
+       "isPlayer": false,
+       "points": 0,
+       "wins": 0,
+       "place": 19
+      },
+      {
+       "name": "Rival 19",
+       "carId": "nibbin",
+       "isPlayer": false,
+       "points": 0,
+       "wins": 0,
+       "place": 20
+      }
+     ]
+    }
+   }
+  }
+ ]
+}

@@ -1,0 +1,9 @@
+node_modules/
+data/
+tests/shots/
+backups/
+dist/
+
+node_modules/
+.env
+.DS_Store

@@ -1,0 +1,32 @@
+# Play:           docker compose up -d --build      then open http://localhost:5173
+# Stop:           docker compose down               (saves are kept; adding -v deletes them)
+# Unit tests:     docker compose run --rm --build test
+# Browser tests:  docker compose --profile e2e run --rm --build e2e
+name: alpenglow-gp
+services:
+  game:
+    build: { context: ., target: game }
+    image: alpenglow-gp
+    ports:
+      # Only this computer can connect. ALPENGLOW_PORT picks another port if 5173 is taken.
+      - "127.0.0.1:${ALPENGLOW_PORT:-5173}:5173"
+    volumes:
+      - saves:/data
+    init: true
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+  test:
+    profiles: [test]
+    build: { context: ., target: test }
+    image: alpenglow-gp-test
+    init: true
+  e2e:
+    profiles: [e2e]
+    build: { context: ., target: e2e }
+    image: alpenglow-gp-e2e
+    init: true
+    shm_size: 1gb
+volumes:
+  saves:
