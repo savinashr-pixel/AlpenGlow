@@ -23,7 +23,7 @@ test('catalog: ids are unique and stats are in the agreed ranges', () => {
   assert.equal(CARS.length, 30);
   assert.equal(CARS.filter((c) => c.special).length, 6);
   for (const list of [CARS, CUPS, MODES, DIFFICULTIES]) assert.equal(new Set(list.map((x) => x.id)).size, list.length);
-  const ranges = { topSpeed: [62, 95], accel: [14, 26], handling: [0, 1], grip: [0, 1], nitro: [1, 6], fuel: [30, 120] };
+  const ranges = { topSpeed: [50, 70], accel: [14, 26], handling: [0, 1], grip: [0, 1], nitro: [1, 6], fuel: [30, 120] };
   const bodies = ['coupe', 'hatch', 'muscle', 'wedge', 'rally', 'gt', 'proto', 'suv', 'pickup', 'buggy', 'roadster', 'van', 'cab', 'firn', 'shell', 'stream', 'comet', 'manta', 'crown',
     'notch', 'estate', 'stealth', 'dune', 'tourer', 'lodge', 'blower', 'speedster', 'hauler', 'finback', 'halo'];
   assert.equal(new Set(CARS.map((c) => c.body)).size, CARS.length, 'every car has a shape of its own');

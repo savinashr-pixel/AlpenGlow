@@ -1,16 +1,19 @@
 // npm run pack: makes a zip of the game that is safe to send to other people.
 // Only the files listed here go in, so saves (data/), backups/ and private notes cannot slip through.
 import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
+import { homedir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { crc32, deflateRawSync } from 'node:zlib';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const NAME = 'alpenglow-gp';
-const INCLUDE = ['package.json', 'package-lock.json', 'README.md', 'Dockerfile', 'compose.yaml', '.dockerignore', 'docs/SHARING.md',
+const INCLUDE = ['package.json', 'package-lock.json', 'README.md', 'Dockerfile', 'compose.yaml', '.dockerignore', 'docs/Instructions.md',
   'server', 'shared', 'public', 'tests',
   // The part of three.js the game uses, so friends do not have to install anything but Node.
   'node_modules/three/package.json', 'node_modules/three/LICENSE', 'node_modules/three/build', 'node_modules/three/examples/jsm'];
+// Checks of the zip and the website themselves: they only make sense in the project folder.
+const OWN_TOOLS = /^tests\/helpers\/(zip|web)-check\.mjs$/;
 const SKIP = /(^|\/)(\.DS_Store|shots|data|backups|.*\.(log|zip|corrupt|tmp))(\/|$)/;
 
 const START_MAC = `#!/bin/sh
@@ -36,7 +39,7 @@ pause
 `;
 
 async function collect(rel) {
-  if (SKIP.test(rel)) return [];
+  if (SKIP.test(rel) || OWN_TOOLS.test(rel)) return [];
   const full = path.join(root, rel);
   let entries;
   try { entries = await readdir(full, { withFileTypes: true }); }
@@ -69,6 +72,10 @@ function zip(files) {
 }
 
 const files = (await Promise.all(INCLUDE.map(collect))).flat().map(([rel, data]) => ({ name: `${NAME}/${rel}`, data }));
+// The name of this computer's user has no business in somebody else's copy.
+const user = path.basename(homedir()).toLowerCase();
+const leak = user.length > 3 && files.find((f) => !f.name.includes('/node_modules/') && f.data.toString('latin1').toLowerCase().includes(user));
+if (leak) { console.error(`Not packed: ${leak.name} contains the name of this computer's user`); process.exit(1); }
 files.push({ name: `${NAME}/start-mac.command`, data: Buffer.from(START_MAC), executable: true },
   { name: `${NAME}/start-windows.bat`, data: Buffer.from(START_WINDOWS.replaceAll('\n', '\r\n')) });
 files.sort((a, b) => (a.name < b.name ? -1 : 1));

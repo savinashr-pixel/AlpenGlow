@@ -3,7 +3,7 @@ import { clamp } from './util.js';
 
 const CELL = 64;
 /** Rough speeds (m/s) a keen driver keeps up on each kind of road: used to choose routes and to set fare times. */
-export const PACE = { highway: 46, street: 27, mountain: 31, dirt: 24 };
+export const PACE = { highway: 43, street: 27, mountain: 30, dirt: 24 };
 
 export function createNetwork(map) {
   const { ROAM, heightAt } = map, roads = new Map(ROAM.roads.map((r) => [r.id, r]));

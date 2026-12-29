@@ -91,7 +91,7 @@ export function createRoam({ map, player = {}, seed = 1 } = {}) {
     o.course = wrapAngle(course); o.heading = wrapAngle(course + mix(prev.slide, c.slide));
     o.vx = Math.sin(c.course) * c.v + c.bx; o.vz = Math.cos(c.course) * c.v + c.bz; o.vy = c.vy;
     o.pitch = c.pitch + c.nose; o.spin = c.spin >= prev.spin ? mix(prev.spin, c.spin) * c.spinDir : 0; o.roll = c.roll + c.lean + o.spin; o.speed = mix(prev.v, c.v); o.steer = c.steer;
-    o.drift = clamp(-c.slide / 0.54, -1, 1); o.drifting = c.drift !== 0; o.driftTime = c.driftT;
+    o.drift = clamp(-c.slide / 0.54, -1, 1); o.drifting = c.drift !== 0; o.handbrake = c.handOn; o.driftTime = c.driftT;
     o.airborne = c.air && c.airT > 0.05; o.airTime = c.air ? c.airT : 0;
     o.surface = c.surface; o.offroad = c.offroad; o.inWater = c.sunk; o.slipstream = c.draft; o.boost = c.boostT > 0;
     o.nitro = c.nitro; o.nitroActive = c.nitroOn; o.nitroDuration = c.nitroDur; o.onPad = c.onPad; o.shield = c.skill.id === 'shield' && shieldAt <= state.time;

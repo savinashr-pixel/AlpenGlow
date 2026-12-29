@@ -11,22 +11,29 @@ const SPEC = { ...FIRST, ...SPEC2 };
 const RIM = '#c4c9d6', models = new Map(); // Body objects are pure maths, so they are shared
 export const CAR_BODIES = Object.keys(SPEC);
 
-// lod 0: full detail. lod 1: a plain shell of a few hundred triangles for cars in the distance
-export function buildCarGeometry(body, paint, { lod = 0 } = {}) {
+// the opening for driver and passengers, and where the driver sits: head just under the roof
+function cabin(sp, b) {
+  const cb = sp.cab, z1 = sp.body.z[1], solo = !!(cb && cb.wb < 0.62) || sp.seat?.x === 0, t = sp.tub ? tub(...sp.tub) : tub(Math.min(cb.f - 0.3, cb.rf + 0.55), Math.max(z1 + 0.62, cb.blind ? Math.max(cb.r + 0.2, cb.rr - 0.12) : cb.rr + (cb.r - cb.rr) * 0.35), cb.wb * 0.78), st = sp.seat || {}, roofY = st.top ?? cb.h, scale = st.scale ?? Math.min(0.96, 0.8 + Math.max(0, roofY - 1.0) * 0.28);
+  const seat = { x: st.x ?? (solo ? 0 : Math.min(0.34, cb.wt * 0.54)), z: st.z ?? Math.min(cb.rf - 0.42, t.zc + 0.12), scale }, deck = b.topY(seat.x, seat.z); seat.y = Math.min(roofY - 0.05 - 0.86 * scale, deck - 0.1);
+  return { tub: t, seat, roofY, deck, solo, floor: Math.max(b.B(seat.z) + 0.06, seat.y - 0.2) };
+}
+// the same measures for whoever furnishes the inside (interiors.js)
+export function cabinOf(body) { const key = SPEC[body] ? body : 'coupe', sp = SPEC[key], b = models.get(key + 0) || new Body(sp.body); models.set(key + 0, b); return { ...cabin(sp, b), key, body: b, cab: sp.cab || null, track: sp.track }; }
+
+// lod 0: full detail. lod 1: a plain shell of a few hundred triangles for cars in the distance. bare: no seats, dash or wheel (interiors.js brings its own)
+export function buildCarGeometry(body, paint, { lod = 0, bare = false } = {}) {
   const key = SPEC[body] ? body : 'coupe', sp = SPEC[key], W = sp.body.wheels, id = key + lod; let b = models.get(id);
   if (!b) models.set(id, (b = new Body(lod ? { ...sp.body, closed: [0, 1] } : sp.body)));
   const second = mixHex(paint, C(paint).getHSL({}).l > 0.5 ? '#14142a' : '#ffffff', 0.84), sh = new Shell(), z0 = sp.body.z[0], z1 = sp.body.z[1];
-  const k = { sh, b, paint, second, dark: mixHex(paint, '#0b0b18', 0.62), light: mixHex(paint, '#ffffff', 0.12) }, colour = sp.livery ? (x, y, z, j) => (j >= (lod ? 1 : 3) ? '#f6f8fb' : '#0f7f86') : sp.twoTone ? (x, y, z, j) => (j >= (lod ? 1 : 3) ? second : paint) : null;
-  // the opening for driver and passengers, and where the driver sits: head just under the roof
-  const cb = sp.cab, solo = cb && cb.wb < 0.62, t = sp.tub ? tub(...sp.tub) : tub(Math.min(cb.f - 0.3, cb.rf + 0.55), Math.max(z1 + 0.62, cb.blind ? Math.max(cb.r + 0.2, cb.rr - 0.12) : cb.rr + (cb.r - cb.rr) * 0.35), cb.wb * 0.78), st = sp.seat || {}, roofY = st.top ?? cb.h, scale = st.scale ?? Math.min(0.96, 0.8 + Math.max(0, roofY - 1.0) * 0.28);
-  const seat = { x: st.x ?? (solo ? 0 : Math.min(0.34, cb.wt * 0.54)), z: st.z ?? Math.min(cb.rf - 0.42, t.zc + 0.12), scale }, deck = b.topY(seat.x, seat.z); seat.y = Math.min(roofY - 0.05 - 0.86 * scale, deck - 0.1);
+  const k = { sh, b, bare, paint, second, dark: mixHex(paint, '#0b0b18', 0.62), light: mixHex(paint, '#ffffff', 0.12) }, colour = sp.livery ? (x, y, z, j) => (j >= (lod ? 1 : 3) ? '#f6f8fb' : '#0f7f86') : sp.twoTone ? (x, y, z, j) => (j >= (lod ? 1 : 3) ? second : paint) : null;
+  const cb = sp.cab, { tub: t, seat, roofY, deck, solo, floor } = cabin(sp, b), st = sp.seat || {}, scale = seat.scale;
   b.skin(sh, paint, lod ? { stations: 9, NL: 1, NU: 4, colour } : { colour, NU: sp.twoTone ? 16 : 13, hole: t.inside });
   if (sp.cab) greenhouse(sh, b, sp.cab, { roof: sp.livery ? '#f6f8fb' : sp.roof === 'second' ? second : sp.roof === 'cream' ? CREAM : paint, pillar: sp.livery ? '#f6f8fb' : sp.twoTone ? second : sp.cab.glassRoof ? k.dark : paint, detail: lod ? 0.4 : 1, solid: !!lod });
   const bx = Math.min(sp.br[0], 0.7), bz = b.endZ(bx, Math.min(sp.br[1], b.T(z1) - 0.05), -1);
   if (!lod) {
     if (sp.lip) b.lips(sh, sp.lip === 'trim' ? TRIM : second, { w: 0.085, out: 0.045 }); else b.lips(sh, sp.livery ? '#0f7f86' : paint, { w: 0.05, out: 0.014 });
     for (const a of b.open) { const x = b.W(a.z) - W[4] - 0.2; for (const s of [1, -1]) sh.disc(x, a.r, a.z, a.R + 0.02, 'x', s, '#101018', { mirror: true, n: 18, floor: Math.max(0.13, b.B(a.z) - 0.05), ceil: (z) => Math.min(b.topY(x, z), b.topY(x, z + 0.12), b.topY(x, z - 0.12)) - 0.05, glow: MATTE }); } // closed from both sides // dark wells behind the wheels
-    const floor = Math.max(b.B(seat.z) + 0.06, seat.y - 0.2), wy = seat.y + 0.4 * scale, wz = seat.z + 0.42 * scale; cockpit(k, t, floor); seats(k, seat, st.col, solo || st.single); steering(k, seat.x, wy, wz, 0.15 * scale); if (cb) sh.rbox(0, deck + 0.0, wz + 0.2, t.w * 1.9, 0.2, 0.24, 0.08, '#24232e');
+    const wy = seat.y + 0.4 * scale, wz = seat.z + 0.42 * scale; cockpit(k, t, floor); if (!bare) { seats(k, seat, st.col, solo || st.single); steering(k, seat.x, wy, wz, 0.15 * scale); } if (cb && !bare) sh.rbox(0, deck + 0.0, wz + 0.2, t.w * 1.9, 0.2, 0.24, 0.08, '#24232e');
     sp.draw(k); const py = Math.max(0.36, b.B(z1) + 0.17); if (!sp.noPlate) sh.rbox(0, py, b.endZ(0, py, -1) - 0.02, 0.46, 0.12, 0.02, 0.008, '#f2f2f2', { seg: 1 });
   } else {
     const y = b.M(z0) + (b.T(z0) - b.M(z0)) * 0.35; sh.rbox(0.6, y, b.endZ(0.6, y, 1), 0.26, 0.12, 0.05, 0.02, LAMP, { glow: 0.95, mirror: true, seg: 1 }); sh.rbox(sp.br[0], sp.br[1], bz, 0.24, 0.1, 0.05, 0.02, TAIL, { glow: 0.8, mirror: true, seg: 1 });
@@ -39,8 +46,10 @@ export function buildCarGeometry(body, paint, { lod = 0 } = {}) {
 
 // Unit wheel: radius 1, width 1 along x, alike on both faces and closed all round.
 // style 0: five double spokes, 1: flat turbine disc, 2: fine wire spokes, 3: chunky off-road steel
-export function buildWheelGeometry(style = 0) {
-  const sh = new Shell(), n = 22, ring = (r, x) => Array.from({ length: n }, (_, i) => { const a = (i / n) * TAU; return [x, Math.sin(a) * r, Math.cos(a) * r]; });
+// lite: a dozen segments and a flat face, for phones
+export function buildWheelGeometry(style = 0, { lite = false } = {}) {
+  const sh = new Shell(), n = lite ? 12 : 22, ring = (r, x) => Array.from({ length: n }, (_, i) => { const a = (i / n) * TAU; return [x, Math.sin(a) * r, Math.cos(a) * r]; });
+  if (lite) { sh.grid([[0.62, 0.46], [0.94, 0.5], [1, 0.3], [1, -0.3], [0.94, -0.5], [0.62, -0.46]].map(([r, x]) => ring(r, x)), '#1c1c25', { closed: true, glow: MATTE }); for (const s of [1, -1]) sh.grid([ring(0.64, 0.46 * s), ring(0.36, 0.4 * s), ring(0, 0.42 * s)], (i, j) => (i ? '#3a3d49' : j % 2 ? RIM : '#5a5e6b'), { closed: true, flip: s > 0, sharp: true }); return sh.build(); }
   sh.grid([[0.64, 0.42], [0.74, 0.5], [0.9, 0.5], [0.97, 0.42], [1, 0.25], [1, -0.25], [0.97, -0.42], [0.9, -0.5], [0.74, -0.5], [0.64, -0.42]].map(([r, x]) => ring(r, x)), '#1c1c25', { closed: true, glow: MATTE });
   for (const s of [1, -1]) {
     const face = (rows, col) => sh.grid(rows.map(([r, x]) => ring(r, x * s)), col, { closed: true, flip: s > 0 });

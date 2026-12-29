@@ -5,8 +5,9 @@
 // outbox is replayed later. A request that timed out may have worked, so entries carry ids the server de-duplicates.
 // The server's profile is adopted only when the outbox is empty: an older server save never replaces newer play.
 import { newProfile, normalizeProfile, applyRaceResult, applyRoamResult, buyCar, buyUpgrade, resultRefusal } from '/shared/progression.js';
+import { RULES } from '/shared/catalog.js';
 
-const ID_KEY = 'agp.profileId', LOCAL_KEY = 'agp.mirror', OUT_KEY = 'agp.outbox', BOARD_KEY = 'agp.board', GHOST_KEY = 'agp.ghost.';
+const ID_KEY = 'agp.profileId', LOCAL_KEY = 'agp.mirror', OUT_KEY = 'agp.outbox', BOARD_KEY = 'agp.board', GHOST_KEY = `agp.ghost.r${RULES}.`;   // ghosts from before the speed limit keep their old keys, untouched
 const RETRY_MS = 10000;
 const get = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
 const put = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode or full: memory copy still works */ } };
@@ -122,7 +123,7 @@ export class Api {
     if (out.ok) {
       this.#keep(out.profile);
       const r = e.body;
-      if (e.op === 'result' && r.finished && r.bestLap) { const b = get(BOARD_KEY) || []; b.push({ trackId: r.trackId, mode: r.mode, name: this.mirror.name, carId: r.carId, bestLap: r.bestLap, totalTime: r.totalTime, position: r.position, isYou: true }); put(BOARD_KEY, b.slice(-400)); }
+      if (e.op === 'result' && r.finished && r.bestLap) { const b = get(BOARD_KEY) || []; b.push({ trackId: r.trackId, mode: r.mode, rules: r.rules, name: this.mirror.name, carId: r.carId, bestLap: r.bestLap, totalTime: r.totalTime, position: r.position, isYou: true }); put(BOARD_KEY, b.slice(-400)); }
     }
     return out;
   }
@@ -151,24 +152,25 @@ export class Api {
       return this.#keep(newProfile(name, pid));
     });
   }
-  submitResult(_p, result) { return this.#do('result', { ...result, resultId: uid() }).catch((e) => ({ ok: false, error: String(e.message || e) })); }
-  submitRoam(_p, result) { return this.#do('roam', { ...result, resultId: result.resultId || uid() }).catch((e) => ({ ok: false, error: String(e.message || e) })); }
+  // `rules` marks times made under the speed limit. It is set when the result is made, so one that waited in the outbox keeps its own.
+  submitResult(_p, result) { return this.#do('result', { rules: RULES, ...result, resultId: uid() }).catch((e) => ({ ok: false, error: String(e.message || e) })); }
+  submitRoam(_p, result) { return this.#do('roam', { rules: RULES, ...result, resultId: result.resultId || uid() }).catch((e) => ({ ok: false, error: String(e.message || e) })); }
   buyCar(_p, itemId) { return this.#do('buy', { kind: 'car', itemId, requestId: uid() }); }
   buyUpgrade(_p, carId, itemId) { return this.#do('buy', { kind: 'upgrade', itemId, carId, requestId: uid() }); }
   async saveSettings(p, patch) { return p ? (await this.#do('settings', patch))?.profile || null : null; }
 
-  async leaderboard(trackId, mode = 'quickrace') {
+  async leaderboard(trackId, mode = 'quickrace', rules = RULES) {
     if (mode === 'taxi') return (await this.call('GET', `/leaderboard/taxi?profile=${enc(this.mirror?.id || '')}`)).body?.entries || [];
-    const r = await this.call('GET', `/leaderboard/${enc(trackId)}?mode=${enc(mode)}&profile=${enc(this.mirror?.id || '')}`);
+    const r = await this.call('GET', `/leaderboard/${enc(trackId)}?mode=${enc(mode)}&rules=${rules}&profile=${enc(this.mirror?.id || '')}`);
     if (r.status) return r.body?.entries || [];
-    return (get(BOARD_KEY) || []).filter((e) => e.trackId === trackId && e.mode === mode).sort((a, b) => a.bestLap - b.bestLap).slice(0, 20);
+    return (get(BOARD_KEY) || []).filter((e) => e.trackId === trackId && e.mode === mode && (e.rules || 1) === rules).sort((a, b) => a.bestLap - b.bestLap).slice(0, 20);
   }
   async getGhost(trackId) {
-    const mine = get(GHOST_KEY + trackId), r = await this.call('GET', `/ghost/${enc(trackId)}`), theirs = r.body?.ghost;
+    const mine = get(GHOST_KEY + trackId), r = await this.call('GET', `/ghost/${enc(trackId)}?rules=${RULES}`), theirs = r.body?.ghost;
     return mine && !(theirs && theirs.lapTime <= mine.lapTime) ? mine : theirs || null;
   }
   async saveGhost(trackId, ghost) {
-    const r = await this.call('POST', `/ghost/${enc(trackId)}`, { ...ghost, profileId: this.mirror?.id });
+    const r = await this.call('POST', `/ghost/${enc(trackId)}`, { rules: RULES, ...ghost, profileId: this.mirror?.id });
     const old = get(GHOST_KEY + trackId);
     if (!r.status && !(old && old.lapTime <= ghost.lapTime)) put(GHOST_KEY + trackId, ghost);
   }

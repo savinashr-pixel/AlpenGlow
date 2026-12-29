@@ -1,7 +1,7 @@
 // Career rules: rewards, unlocks, purchases, cup points. Pure functions: inputs are never modified.
 // Used by the server (authoritative) and by public/js/api.js when it runs offline.
 import {
-  CARS, CUPS, CUP_FINISH_PLACE, CAR_TIER_STARS, DIFFICULTIES, MAX_UPGRADE_LEVEL, RELAY_LOANERS, ROAM_PAY, STARTER_CAR, TAXI_RANKS, UPGRADES,
+  CARS, CUPS, CUP_FINISH_PLACE, CAR_TIER_STARS, DIFFICULTIES, MAX_UPGRADE_LEVEL, RELAY_LOANERS, RULES, ROAM_PAY, STARTER_CAR, TAXI_RANKS, UPGRADES,
   cupOfTrack, defaultUpgrades, getCar, getCup, getDifficulty, getMode, taxiRankFor, upgradeCost,
 } from './catalog.js';
 import { ACHIEVEMENTS, CLEAN_WIN_BUMPS } from './achievements.js';
@@ -246,6 +246,22 @@ function grantAchievements(profile) {
 
 const lower = (a, b) => (b > 0 && (a == null || b < a) ? b : a ?? null);
 
+/**
+ * The best times of a track: {bestLap, bestTime} under the speed limit, and `before` = {bestLap, bestTime} | null from the time without it.
+ * In a save, an entry with `rules` holds the new times, with the old ones in `before`; an entry without it is all from before.
+ */
+export function trackBests(profile, trackId) {
+  const { bestLap = null, bestTime = null, rules, before = null } = profile.trackResults[trackId] ?? {};
+  const old = rules === RULES ? before : { bestLap, bestTime };
+  return { ...(rules === RULES ? { bestLap, bestTime } : { bestLap: null, bestTime: null }), before: old?.bestLap || old?.bestTime ? old : null };
+}
+
+/** The same for an activity in Valmora: {best, before}, either may be null. */
+export function siteBests(profile, id) {
+  const { best = null, rules, bestBefore = null } = profile.roam?.sites?.[id] ?? {};
+  return rules === RULES ? { best, before: bestBefore } : { best: null, before: best };
+}
+
 /** `result` must already be validated (the server does this). Repeating a resultId returns the first rewards again. */
 export function applyRaceResult(saved, result) {
   const profile = normalizeProfile(saved);
@@ -261,16 +277,23 @@ export function applyRaceResult(saved, result) {
   const rec = { bestPos: null, bestLap: null, bestTime: null, stars: 0, coins: 0, ...profile.trackResults[result.trackId] };
   const mode = getMode(result.mode);
   const lapCounts = result.mode !== 'virus'; // frozen cars get a boost there
-  const isLapRecord = lapCounts && result.bestLap > 0 && (rec.bestLap == null || result.bestLap < rec.bestLap);
+  if (result.rules === RULES && rec.rules !== RULES) { // the first race under the speed limit: the old times step aside, unchanged
+    const { bestLap, bestTime } = rec;
+    if (bestLap != null || bestTime != null) rec.before = { bestLap, bestTime };
+    Object.assign(rec, { bestLap: null, bestTime: null, rules: RULES });
+  }
+  // A result from before the limit, sent late by an open page, goes to the old times.
+  const times = rec.rules === RULES && result.rules !== RULES ? (rec.before = { bestLap: null, bestTime: null, ...rec.before }) : rec;
+  const isLapRecord = lapCounts && result.bestLap > 0 && (times.bestLap == null || result.bestLap < times.bestLap);
   const stars = starsFor(result);
   const newStars = Math.max(0, stars - rec.stars);
 
   // Duels and solo races have no full field, so their place is not a track placing.
   const placed = placeCounts(result) && !mode.rules.solo;
   if (placed && result.mode !== 'duel') rec.bestPos = lower(rec.bestPos, result.position);
-  if (lapCounts) rec.bestLap = lower(rec.bestLap, result.bestLap);
+  if (lapCounts) times.bestLap = lower(times.bestLap, result.bestLap);
   // Total times only compare at the track's standard lap count.
-  if (result.finished && mode.rules.lapsMul === 1) rec.bestTime = lower(rec.bestTime, result.totalTime);
+  if (result.finished && mode.rules.lapsMul === 1) times.bestTime = lower(times.bestTime, result.totalTime);
   rec.stars = Math.max(rec.stars, stars);
   rec.coins = Math.max(rec.coins, result.coins || 0);
   next.trackResults[result.trackId] = rec;
@@ -403,8 +426,8 @@ export function applyRoamResult(saved, result) {
 
   const { roam } = profile;
   const { type } = result;
-  // The two sides of cops and robbers keep separate stars and bests: 'pursuit-cop' and 'pursuit-robber'.
-  const id = type === 'pursuit' ? `pursuit-${result.details.side}` : result.id;
+  // A chase started without a police station or hide-out still keeps the two sides apart.
+  const id = result.id === 'pursuit' ? `pursuit-${result.details.side}` : result.id;
   const pay = ROAM_PAY;
   const breakdown = { activity: 0, stars: 0, bonus: 0, achievements: 0 };
   const rewards = { credits: 0, stars: 0, newStars: 0, isBest: false, alreadyClaimed: false, unlocks: [], breakdown, taxi: null };
@@ -442,7 +465,12 @@ export function applyRoamResult(saved, result) {
     const stars = result.stars || 0;
     rewards.stars = stars;
     rewards.newStars = Math.max(0, stars - old.stars);
-    rewards.isBest = old.best == null || (isRace ? result.score < old.best : result.score > old.best);
+    const limited = result.rules === RULES;
+    // The same split as for lap times: best and rules belong together, bestBefore is from the time without the speed limit.
+    const site = { ...old };
+    if (limited && site.rules !== RULES) { if (site.best != null) site.bestBefore = site.best; Object.assign(site, { best: null, rules: RULES }); }
+    const key = site.rules === RULES && !limited ? 'bestBefore' : 'best';
+    rewards.isBest = site[key] == null || (isRace ? result.score < site[key] : result.score > site[key]);
     breakdown.stars = rewards.newStars * pay.star;
     if (isRace) {
       const share = pay.race.share[(result.details?.position ?? 99) - 1] ?? pay.race.otherShare;
@@ -452,7 +480,8 @@ export function applyRoamResult(saved, result) {
     else if (type === 'pursuit') breakdown.activity = pursuitPay(result.details, profile.career);
     else if (!rewards.newStars) breakdown.activity = pay.repeat;
     if (type === 'jump' && result.details?.roll && stars) profile.career.rolls += 1;
-    roam.sites[id] = { stars: Math.max(old.stars, stars), best: rewards.isBest ? result.score : old.best };
+    if (rewards.isBest) site[key] = result.score;
+    roam.sites[id] = { ...site, stars: Math.max(old.stars, stars) };
   }
 
   const granted = grantAchievements(profile);

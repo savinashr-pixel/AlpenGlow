@@ -5,6 +5,7 @@ import { buildTrack } from '/shared/track.js';
 import { CARS, MODES, CUPS, RELAY_LOANERS, effectiveStats } from '/shared/catalog.js';
 import { createRace } from './physics/race.js';
 import { createWorld } from './world/index.js';
+import * as RACE_WORLD from './world/index.js';
 import { Input } from './input.js';
 import { Api } from './api.js';
 import { UI } from './ui/ui.js';
@@ -15,7 +16,10 @@ export const DEFAULT_SETTINGS = {
   master: 0.8, music: 0.6, sfx: 0.85, quality: 'high', camera: 'chase', units: 'kmh',
   difficulty: 'normal', autoThrottle: false, keys: null, radio: 'auto', relayCars: '',
 };
-const CAMERAS = ['chase', 'close', 'hood', 'cinematic'];
+const CAMERAS = ['chase', 'close', 'hood', 'cockpit', 'cinematic'];
+// The view from the driver's seat is offered only where the world module says it can draw it.
+const OLD_VIEWS = CAMERAS.filter((c) => c !== 'cockpit'), viewsOf = (mod) => (Array.isArray(mod.CAMERAS) ? CAMERAS.filter((c) => mod.CAMERAS.includes(c)) : OLD_VIEWS);
+export const cameraFor = (want, views) => (views.includes(want) ? want : want === 'cockpit' ? 'hood' : 'chase');
 const DPR = { low: 1, medium: 1.5, high: 2 };
 const GHOST_DT = 0.1;
 const nextFrame = () => new Promise((r) => { let done = false; const f = () => { if (!done) { done = true; r(); } }; requestAnimationFrame(() => setTimeout(f, 0)); setTimeout(f, 120); });
@@ -76,7 +80,7 @@ export class Game {
     this.input.autoThrottle = !!s.autoThrottle;
     this.audio.setVolumes(s);
     if (!CAMERAS.includes(s.camera)) s.camera = 'chase';
-    if ('camera' in patch) { if (this.stage?.kind === 'race') this.stage.world.setCamera(s.camera); else this.session?.world.setCamera(s.camera); }
+    if ('camera' in patch) { const v = cameraFor(s.camera, this.views); if (this.stage?.kind === 'race') this.stage.world.setCamera(v); else this.session?.world.setCamera(v); this.#markView(); }
     if ('quality' in patch) this.resize();
     if (save) this.saveSettings();
   }
@@ -94,6 +98,9 @@ export class Game {
   }
 
   // ---------- helpers ----------
+  get views() { return this.session ? this.session.views : viewsOf(RACE_WORLD); }
+  viewsOf(mod) { return viewsOf(mod); }
+  #markView() { document.body.dataset.view = cameraFor(this.settings.camera, this.views); }
   get session() { return this.stage?.session || null; }
   car(id) { return CARS.find((c) => c.id === id) || CARS[0]; }
   carColor(id) { return this.profile?.colors?.[id] || this.car(id).colors[0]; }
@@ -159,7 +166,7 @@ export class Game {
     const quality = kind === 'attract' && this.settings.quality === 'high' ? 'medium' : this.settings.quality;
     const world = createWorld({ renderer: this.renderer, track, raceState: race.state, quality });
     world.resize(innerWidth, innerHeight);
-    world.setCamera(kind === 'attract' ? 'cinematic' : this.settings.camera);
+    world.setCamera(kind === 'attract' ? 'cinematic' : cameraFor(this.settings.camera, viewsOf(RACE_WORLD)));
     this.stage = { kind, race, world, track, opts: o };
     return this.stage;
   }
@@ -228,7 +235,7 @@ export class Game {
     stage.world.onLightning = () => { if (!this.paused) this.audio.thunder(); };
     stage.world.update(stage.race.state, 0.016, {});
     stage.world.render();
-    this.hud.begin(stage);
+    this.hud.begin(stage); this.#markView();
     this.audio.startRace(def, stage.race.state);
     await this.ui.show('race');
     this.last = performance.now();
@@ -258,7 +265,7 @@ export class Game {
     this.ui.show(cup ? 'career' : 'menu', cup ? { cupId: cup } : undefined);
   }
   cycleCamera() {
-    const c = CAMERAS[(CAMERAS.indexOf(this.settings.camera) + 1) % CAMERAS.length];
+    const v = this.views, c = v[(v.indexOf(cameraFor(this.settings.camera, v)) + 1) % v.length];
     this.applySettings({ camera: c }, true);
     (this.session?.hud || this.hud).message(`${c[0].toUpperCase()}${c.slice(1)} camera`, 'small');
   }
@@ -283,7 +290,7 @@ export class Game {
       throw e;
     }
     this.stage = { kind: 'roam', session };
-    this.audio.startRoam(session.mood);
+    this.audio.startRoam(session.mood); this.#markView();
     await this.ui.show('roam');
     this.last = performance.now();
     return session;
@@ -297,7 +304,7 @@ export class Game {
 
   #stepRace(stage, dt) {
     const st = stage.race.state;
-    const input = this.finishing ? this.#autopilot(stage) : this.override ? { throttle: 0, brake: 0, steer: 0, nitro: false, ...this.override } : this.input.read();
+    const input = this.finishing ? this.#autopilot(stage) : this.override ? { throttle: 0, brake: 0, steer: 0, nitro: false, handbrake: false, ...this.override } : this.input.read();
     stage.race.step(dt, input);
     const me = st.cars.find((c) => c.isPlayer);
     for (const e of st.events) { this.hud.event(e, st, me); this.audio.event(e, st, me); }

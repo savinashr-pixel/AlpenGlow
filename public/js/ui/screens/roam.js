@@ -5,6 +5,8 @@ import { hints, NAV, isSpecial, unlockText } from './common.js';
 import { drawChart, drawRoute, pin, arrow, PIN } from '../roam/chart.js';
 import { dist } from '../roam/hud.js';
 import { STATIONS } from '../roam/radio.js';
+import { K } from './race.js';
+import { siteBests } from '/shared/progression.js';
 import { DIFFICULTIES, CARS } from '/shared/catalog.js';
 
 const gone = (g) => ({ el: h('section', {}, h('div.pausebox', {}, h('h1', {}, 'Valmora is closed'), btn('Main menu', 'menu', () => g.ui.show('menu'), { cls: 'mm' }))), back: () => g.ui.show('menu') });
@@ -17,11 +19,11 @@ export function roampause(g) {
   const b = (l, id, f, o) => btn(l, id, f, { cls: 'mm', ...o });
   return {
     el: h('section', {}, h('div.pausebox', {}, h('p.region', {}, s.regionName || 'Valmora'), h('h1', {}, 'Paused'), b('Resume', 'resume', go, { focus: true }), b('Map', 'map', () => g.ui.show('roammap')),
-      busy ? b(busy, 'stop', () => { s.stopActivity(); s.resume(); }) : [b('Taxi shift', 'taxi', () => { s.resume(); s.startTaxi(); }), b('Cops and Robbers', 'pursuit', () => g.ui.show('pursuitsetup'))],
+      busy ? b(busy, 'stop', () => { s.stopActivity(); s.resume(); }) : [b('Taxi shift', 'taxi', () => { s.resume(); s.startTaxi(); }), b('Cops and Robbers', 'pursuit', () => g.ui.show('pursuitsetup')), b('Car football', 'football', () => g.ui.show('footballsetup'))],
       b('Recover car', 'recover', () => { s.roam.recover(); s.resume(); }), b('Photo mode', 'photo', () => g.ui.show('roamphoto')),
       b('Settings', 'settings', () => g.ui.show('settings', { from: 'roampause' })), b('Leave Valmora', 'quit', () => g.quitRoam())),
       h('div.pauseside', {}, stepper('Radio', 'radio', STATIONS.map((x) => ({ value: x.id, label: x.name })), s.station, (v) => s.setStation(v)),
-        h('table.controls', {}, h('tbody', {}, [['Drive', '↑ ↓ ← →', 'RT LT, stick'], ['Nitro (hold)', 'Space', 'A'], ['Start or use', 'E', 'X'], ['Map', 'M', 'Back'], ['Taxi shift', 'T', 'L3'], ['Photo mode', 'F', 'R3'], ['Recover', 'R', 'D-pad up'], ['Radio', 'N', 'D-pad down'], ['Horn', 'H', 'B'], ['Camera', 'C', 'Y']].map(([a, k, p]) => h('tr', {}, h('td', {}, a), h('td', {}, h('kbd.k', {}, k), h('kbd.p', {}, p))))))), hints(...NAV)),
+        h('table.controls', {}, h('tbody', {}, [['Drive', '↑ ↓ ← →', 'RT LT, stick'], ['Nitro (hold)', K(g, 'nitro'), 'A'], ['Handbrake (drift)', K(g, 'handbrake'), 'B'], ['Start or use', K(g, 'interact'), 'X'], ['Map', K(g, 'map'), 'Back'], ['Taxi shift', K(g, 'taxi'), 'L3'], ['Photo mode', K(g, 'photo'), 'R3'], ['Recover', K(g, 'recover'), 'D-pad up'], ['Radio', K(g, 'radio'), 'D-pad down'], ['Horn', K(g, 'horn'), 'LB'], ['Camera', K(g, 'camera'), 'Y']].map(([a, k, p]) => h('tr', {}, h('td', {}, a), h('td', {}, h('kbd.k', {}, k), h('kbd.p', {}, p))))))), hints(...NAV)),
     back: go, start: go,
   };
 }
@@ -234,7 +236,11 @@ export function pursuitsetup(g) {
   const close = () => s.resume(), o = s.chaseOpts ||= { side: 'cop', count: 3, difficulty: g.settings.difficulty }, rules = h('ul.rules'), who = h('p.lead');
   if (s.chaseSide) { o.side = s.chaseSide; s.chaseSide = null; }
   let text = null; const slot = h('div');
+  // Each side keeps its own best.
+  const best = h('p.cc-next');
   const paint = () => {
+    const id = `pursuit-${o.side}`, b = siteBests(g.profile, id), st = g.profile?.roam?.sites?.[id]?.stars || 0;
+    fill(best, b.best == null && b.before == null ? 'No result on this side yet' : [stars(st), b.best != null ? ` Your best: ${money(b.best)} points` : ` Before the speed limit: ${money(b.before)} points`]);
     who.textContent = o.side === 'cop' ? 'You are a Valmora Road Warden. Stop every Magpie before the clock runs out.' : 'You are a Magpie. Keep out of the Wardens’ reach until the clock runs out.';
     fill(slot, stepper(o.side === 'cop' ? 'Magpies to stop' : 'Wardens after you', 'count', [1, 2, 3, 4, 5, 6].map((n) => ({ value: n, label: String(n) })), o.count, (v) => { o.count = v; }));
     fill(rules, (text?.[o.side] || []).map((x) => h('li', {}, x)));
@@ -242,7 +248,7 @@ export function pursuitsetup(g) {
   import('../../roam/pursuit.js').then((m) => { text = m.PURSUIT_RULES; paint(); }).catch((e) => console.warn('chase rules', e.message));
   paint();
   return {
-    el: h('section', {}, h('div.fb-set', {}, h('p.region', {}, 'Wardens and Magpies'), h('h1', {}, 'Cops and Robbers'), who, stepper('Your side', 'side', [{ value: 'cop', label: 'Cop' }, { value: 'robber', label: 'Robber' }], o.side, (v) => { o.side = v; paint(); }), slot,
+    el: h('section', {}, h('div.fb-set', {}, h('p.region', {}, 'Wardens and Magpies'), h('h1', {}, 'Cops and Robbers'), who, stepper('Your side', 'side', [{ value: 'cop', label: 'Cop' }, { value: 'robber', label: 'Robber' }], o.side, (v) => { o.side = v; paint(); }), best, slot,
       stepper('Rivals', 'difficulty', DIFFICULTIES.map((d) => ({ value: d.id, label: d.name })), o.difficulty, (v) => { o.difficulty = v; }), rules,
       h('div.rowbtns', {}, btn('Start the chase', 'startchase', () => { s.resume(); s.startPursuit(o); }, { cls: 'primary', focus: true }), btn('Not now', 'back', close))), hints(['← →', '← →', 'Change'], ...NAV)),
     back: close,

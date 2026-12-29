@@ -1,64 +1,77 @@
-# QA results, 28 December 2026
+# QA results, version 3.3 (29 December 2026)
 
-Everything automated passes on the final code, and no blocking faults are open.
+Everything you asked for in `improvements.md` and in your later messages is in the game and passes its tests on this final version.
+Still to come: one last test of the final zip.
 
-Tested on a MacBook with an Apple M2, Node 26 and headless Google Chrome. Chrome used the real GPU, not software
-rendering. Browser runs used a frozen copy of the project, their own server (port 5185) and temporary data.
+Tested on a MacBook (Apple M2) with Chrome and scripted drivers. No person played for these results and nobody listened
+to the sound. How the driving feels is for you to judge.
 
-## Results
+## First list in improvements.md
 
-| Area | Checks | Result | What was covered |
+| # | What you asked for | Result | Evidence |
 |---|---|---|---|
-| Rules, physics, tracks, server (`npm test`) | 115 | Pass | Unit tests by the module owners |
-| Menus | 20 | Pass | First run by keyboard, every menu screen in and out by keyboard and mouse, every control reachable with arrows |
-| Layout | 33 | Pass | 11 screens at 1024x640, 1280x720 and 1920x1080: nothing cut off or covered |
-| Maps | 36 | Pass | All 12 load, race and log no errors; rays cast down every 12 m found nothing on the road |
-| Modes | 9 | Pass | All 6 run to results; a full cup to the podium; fuel cans appear only in endurance |
-| Saves | 4 | Pass | Car, upgrade, paint, settings, race progress and leaderboard survive a reload; overspending refused |
-| Offline | 4 | Pass | Server stopped mid-race, progress kept and synced once on return; first run with no API at all |
-| Pause and driving | 7 | Pass | Pause, resume, restart, focus loss, settings from pause, real arrow keys, 4 cameras |
-| Options | 5 | Pass | Low, medium and high quality on 3 maps; time trial ghost |
-| Window size | 7 | Pass | 6 sizes during a race, including portrait and ultra-wide |
-| Memory | 3 | Pass | 16 more races: 47 geometries before and after, page memory 9.8 to 9.9 MB |
-| Frame rate | 12 | Pass | See below |
+| 1 | Cars less blocky | Pass | All 30 cars looked at side by side and in races: curved bodies, round arches, shaped lights |
+| 2 | One continuous nitro bar, refilled by pads | Pass | The bar never jumps and keeps the rest when released; no bottles left on any map |
+| 3 | More nitro on the maps | Pass | 258 pads on 24 maps, 8 to 14 per lap |
+| 4 | Pads of different lengths | Pass | 138 fill about a quarter, 80 about half, 40 the whole bar; the measured gain matches the length |
+| 5 | Ramps and barrel rolls that give nitro | Pass | 66 ramps, 24 of them barrel rolls, at least one roll on every map; all still land well with the speed limit |
+| 6 | More kinds of races | Pass | 11 types, each to its results in the browser; all 24 maps in all 11 types without graphics |
+| 7 | Car football in the 3D world | Pass | 1 against 1 up to 3 against 3, all six levels, to the final whistle; at the stadium or from the pause menu |
+| 8 | Secret shortcuts | Pass | 45, each saves a good driver 0.3 to 1.2 s a lap; 96 wild runs never earned a lap that was not driven |
+| 9 | A map of phase 1 opened the last phase | Fixed | Reproduced first. Now 2,048 save states, 36,000 random results and 3,696 replays open nothing early; also seen in the browser, online and offline |
+| 10 | More phases and cars, special cars by achievement | Pass | 8 phases, 24 maps, 30 cars, 25 achievements. Firnwolf was earned by driving; the other five special cars were checked by rule only |
+| 11 | Docker for testing and for sending the game | Pass, one retest left | Afternoon version in Docker: all 363 unit tests and 127 browser checks, saves survive a restart. An earlier zip ran with and without Docker and held no save ids, driver names or paths. The final zip is not tested yet |
 
-The browser suite (`npm run e2e`) has 140 checks. All passed in one full run; `camera.js` changed during that run, so
-maps, pause, options, memory and frame rate were run again on the final code and passed.
+## Second list ("Urgent")
 
-**Frame rate:** 60 fps on all 12 maps at 1440x900 with Retina density, high quality, 20-car quick races,
-measured for 4 seconds per map. Chrome caps at 60. Without the cap a frame took 8 to 16 ms; 16.7 ms is the limit for 60 fps,
-so slower machines may not hold 60 on high. The game then lowers its resolution by itself.
+| # | What you asked for | Result | Evidence |
+|---|---|---|---|
+| 1 | Cars that look the same (Halovex, Aurenzen) | Fixed | 21 cars shared a shape with another; now no two do |
+| 2 | Inside of the tyres visible | Fixed | Close-ups of four cars from three low angles; artist's script covered all cars |
+| 3 | Seeing through the sides of the map | Fixed | The map border was open. Now 1,920 views along every road and the border show no gap |
+| 4 | Better driving | Pass by numbers | A scripted beginner on a keyboard is off the road 0.2% of the time in the fastest car. The feel is yours to judge |
+| 5 | 20% for ramps, 40% for barrel rolls, and easier | Pass | 126 jumps gave 20%, 72 rolls gave 40%, no bad landing |
+| 6 | Coins where the nitro pads are | Pass | All 258 pads have a trail (13 before) |
+| 7 | Faces, next passenger elsewhere, people driving | Pass | Passengers have faces and wave; the next one is at least 120 m away, another person at another stop; drivers sit in the cars, the passenger beside the driver |
+| 8 | Hovering changes the car | Fixed | 4 of 6 mouse picks went wrong before, none now |
+| 9 | Cops and robbers | Pass | Both sides, 1, 3 and 6 opponents, from beginner to legend, each with a clear result |
+| 10 | Drifts give a little nitro | Pass | About 6% per drift |
 
-**Every map in every mode without graphics** (`node tests/helpers/sim.mjs`): 72 of 72 finished with results the server accepts.
+## Later requests
 
-**Difficulty**, starter car without upgrades, scripted driver of medium skill, 24 races per level. Easy: 24 wins.
-Normal: 0 wins, average place 4.3. Hard: strongest scripted driver averages 9th. Duels won: 24, 15 and 2 of 24.
-Physics later raised Normal rivals by 0.4% and measured a median of 5th; QA did not repeat the table after that.
-
-## Bugs found and fixed
-
-| Bug | Owner |
+| What you asked for | Result |
 |---|---|
-| Easy, Normal and duels were almost impossible to lose | physics |
-| Offline progress was dropped when the server came back | frontend |
-| Own row was not marked on the leaderboard | frontend |
-| Two maps were in no cup, so they could never be unlocked | backend |
-| Elimination screen promised a first cut at 25 s; the race used another schedule | frontend, backend |
-| Info panel covered part of the track list at 1024x640 | frontend |
-| Fuel cans and "Fuel +" appeared in modes without fuel | physics, frontend |
-| Speed, coins, gaps and "Slipstream" were hard to read or overlapped | frontend |
-| A rival behind the player hid the player's car (now see-through, without blinking) | world |
-| Cinematic camera was blocked for up to 2.5 s (now 0.25 s at most in one lap per map) | world |
+| Cars change in the relay | Pass: yours and the rivals' cars change at each hand-over, without a pause |
+| Handbrake for easier drifts | Pass, with one weak spot. Done clumsily in a fast car, 100% of the drifts work without touching a wall; with the foot brake 70%, with 29 wall hits. But a very short tug (0.4 s) gives no boost: hold it for about a second |
+| First-person view | Pass in races and Valmora; in a barrel roll the view leans 11 degrees at most |
+| Own interior for every car | Pass: all 30 differ and have live gauges; the police car has its own too |
+| Top speed about 300 km/h | Pass: at most 297 km/h in races and 296 in Valmora, with everything on (before: 484 and 479). Dearer cars are still quicker |
+| Old records | Kept. All six track records in your save survive, new times are stored beside them, no stars are lost |
+
+## Results by area
+
+| Area | Result |
+|---|---|
+| Unit tests | 379 of 379 |
+| Node checks (`npm run check`) and speed check | All pass |
+| Browser suites | 24 suites, 355 checks, all pass |
+| Your saves | All copies from 28 and 29 December load with everything in them, and races add to them correctly |
+| Offline | Server stopped mid-race: nothing lost or paid twice |
+| Frame rate, 1440x900 Retina, high | 60 fps on all 24 maps and in all 9 regions of Valmora, also in first person where measured |
+| Memory | No growth after 16 more races or four more rounds of Valmora |
+| Looks | The 12 new maps are clearly different from each other and from the old ones |
+| Originality | Nothing seen that copies another game |
+
+**Difficulty**, Quick Race on all 24 maps, starter car, average scripted driver: Beginner 24 wins, Easy 21, Normal 6th place on median, Hard 13th,
+Expert 16th, Legend last. The best car with all upgrades and a perfect driver wins 11 of 24 on Legend.
+Stunt Show on Legend is winnable too: 20 of 48 with the best car.
 
 ## Open, all minor
 
-- On lap 1 of a time trial the ghost is about 200 m ahead, because it replays a flying lap and you start from standstill.
-  It is a fair comparison from lap 2.
-- If the server's `data/` folder is deleted, an existing driver keeps playing in the browser but no longer syncs.
-- Two tabs playing the same driver while offline are not merged.
+- Obsidyne's dashboard is too dark to read its speed well (the normal speed display is always there).
+- A very short tug on the handbrake gives no boost, as described above.
 
 ## Not tested
 
-- A person actually playing: feel, fun and difficulty were judged by scripted drivers.
-- Sound was not listened to. QA did not test a gamepad.
+- A person playing, sound, and a real gamepad.
 - Safari, Firefox, Windows, phones and slower computers.

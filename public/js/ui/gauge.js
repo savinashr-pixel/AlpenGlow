@@ -1,5 +1,6 @@
 // Bottom-right instrument shared by races and free roam: rev ridge, speed and the one continuous nitro bar.
 import { h, svg, speed, unitLabel, clamp } from './dom.js';
+import { helpedTop } from '/shared/limits.js';
 
 const BARS = 26;
 // Rev bars climb like a mountain ridge.
@@ -15,10 +16,11 @@ export class Gauge {
     this.shown = null; this.gain = 0; this.hot = 0; this.last = {};
   }
   #once(k, v, fn) { if (this.last[k] !== v) { this.last[k] = v; fn(v); } }
+  // `topSpeed` is the car's own; the ridge ends at the most it can reach with nitro, a drift boost and a slipstream together.
   update(car, topSpeed, units, dt = 1 / 60) {
     this.#once('n', speed(Math.abs(car.speed), units), (v) => { this.num.textContent = v; });
     this.#once('u', unitLabel(units), (v) => { this.unit.textContent = v; });
-    this.#once('rev', Math.round(clamp(Math.abs(car.speed) / (topSpeed * 1.12), 0, 1) * BARS), (v) => this.bars.forEach((b, i) => b.classList.toggle('on', i < v)));
+    this.#once('rev', Math.round(clamp(Math.abs(car.speed) / helpedTop(topSpeed, true, true, 1), 0, 1) * BARS), (v) => this.bars.forEach((b, i) => b.classList.toggle('on', i < v)));
     const n = clamp(car.nitro ?? 0, 0, 1);
     if (this.shown == null) this.shown = this.gain = n;
     // The pale edge marks what was just gained; the fill then climbs up to it, so every refill is seen arriving.

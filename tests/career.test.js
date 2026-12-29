@@ -8,6 +8,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createApp } from '../server/app.js';
 import { CARS, CUPS, DIFFICULTIES, MODES, UPGRADES, effectiveStats, getCar } from '../shared/catalog.js';
+import { MAX_SPEED } from '../shared/limits.js';
 import { ACHIEVEMENTS } from '../shared/achievements.js';
 import { applyRaceResult, buyCar, cupLock, isUnlocked, newProfile, normalizeProfile, totalStars } from '../shared/progression.js';
 import { TRACKS } from '../shared/tracks.js';
@@ -183,7 +184,7 @@ test('achievements: a harder one gives a stronger car', () => {
   const ranked = specials.map((c) => ({ id: c.id, power: power(c), difficulty: ACHIEVEMENTS.find((a) => a.id === c.achievementId).difficulty }));
   for (const a of ranked) for (const b of ranked) if (a.difficulty > b.difficulty) assert.ok(a.power > b.power, `${a.id} against ${b.id}`);
   assert.ok(power(getCar('aurelion')) > Math.max(...CARS.filter((c) => !c.special).map(power)), 'the hardest car is the best car');
-  for (const c of specials) assert.ok(effectiveStats(c, Object.fromEntries(Object.keys(UPGRADES).map((k) => [k, 4]))).topSpeed < 107);
+  for (const c of specials) assert.ok(effectiveStats(c, Object.fromEntries(Object.keys(UPGRADES).map((k) => [k, 4]))).topSpeed < MAX_SPEED);
 });
 
 test('special cars cannot be bought, sent in a result, or claimed', async (t) => {

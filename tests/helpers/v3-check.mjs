@@ -182,6 +182,45 @@ await part('drift', 'a good drift fills the bar a little', (bad) => {
   return `${gain.length} drifts, +${avg.toFixed(3)} on average, at most +${Math.max(...gain).toFixed(3)}`;
 });
 
+await part('handbrake', 'third list: the handbrake makes drifting easier, without being a faster way round', (bad) => {
+  // A newcomer: holds the road well enough, and in a bend just steers in and pulls something for a moment, with no finesse.
+  const attempt = (how) => {
+    let tries = 0, good = 0; const gain = [], laps = [];
+    for (const def of TRACKS) {
+      const race = raceOn(def), calm = createAutopilot(race, car.stats, { skill: 0.4, ramps: false, nitro: false }); let hold = 0, dir = 0, wait = 0, prev = 0;
+      for (let i = 0; i < 60 * 260 && race.state.phase !== 'finished'; i++) {
+        const c = me(race), k = race.track.curvatureAt(c.s + c.speed * 0.35), inp = { ...calm(), nitro: c.nitro > 0.5 };         // keeps room in the bar, or a gain could not be seen
+        if (how !== 'none') { if (hold <= 0 && wait <= 0 && Math.abs(k) > 0.007 && c.speed > 30 && !c.airborne) { hold = 50; dir = Math.sign(k); tries++; } if (hold > 0) { hold--; inp.steer = dir * 0.8; inp.throttle = 1; inp.brake = 0; if (how === 'hand') inp.handbrake = true; else inp.brake = hold > 30 ? 1 : 0; if (!hold) wait = 90; } else wait--; }
+        race.step(DT, inp); const n = me(race).nitro; for (const e of race.state.events) if (e.type === 'driftBoost' && e.isPlayer) { good++; if (!me(race).onPad && !me(race).nitroActive) gain.push(n - prev); } prev = n;
+      }
+      const r = race.result(); if (!r.finished) bad(`${def.id}: not finished with ${how}`); laps.push(r.totalTime);
+    }
+    return { rate: good / Math.max(1, tries), good, tries, gain: gain.reduce((a, b) => a + b, 0) / (gain.length || 1), laps };
+  };
+  const none = attempt('none'), foot = attempt('foot'), hand = attempt('hand'), change = (a) => { const d = a.laps.map((v, i) => (v / none.laps[i] - 1) * 100).sort((x, y) => x - y); return d[d.length >> 1]; };
+  if (hand.rate < 0.6) bad(`only ${(hand.rate * 100).toFixed(0)}% of the newcomer's handbrake turns become a drift`);
+  // Since the speed limit a tidy drift works either way, so "easier" has to show when it is done badly: too late, held too long, in the fastest car.
+  const clumsy = (how) => {
+    const fast = CARS.find((c) => c.id === 'halovex'), st = C.effectiveStats(fast, { engine: 4, tyres: 4, nitro: 4, tank: 4 }); let n = 0, ok = 0, walls = 0;
+    for (const def of TRACKS) {
+      const race = raceOn(def, { laps: 2, player: { carId: fast.id, stats: st, color: '#fff' } }), a = createAutopilot(race, st, { skill: 0.45, nitro: false, ramps: false }); let hold = 0, dir = 0, wait = 0, late = 0, open = 0;
+      for (let i = 0; i < 60 * 240 && race.state.phase !== 'finished'; i++) {
+        const c = me(race), k = race.track.curvatureAt(c.s + c.speed * 0.35), inp = { ...a(), nitro: c.nitro > 0.5 };
+        if (!late && hold <= 0 && wait <= 0 && Math.abs(k) > 0.007 && c.speed > 28 && !c.airborne) { late = 25; dir = Math.sign(k); }
+        if (late && --late === 0) { hold = 80; open = 130; n++; }
+        if (hold > 0) { hold--; inp.steer = dir * 0.8; inp.throttle = 1; inp.brake = 0; if (how === 'hand') inp.handbrake = true; else if (hold > 48) inp.brake = 1; if (!hold) wait = 90; } else wait--;
+        race.step(DT, inp); if (open > 0) open--; for (const e of race.state.events) if (e.isPlayer) { if (e.type === 'driftBoost' && open > 0) { ok++; open = 0; } if (e.type === 'collision' && e.wall) walls++; }
+      }
+    }
+    return { rate: ok / n, walls };
+  };
+  const badHand = clumsy('hand'), badFoot = clumsy('foot'), clumsyNote = `done badly: handbrake ${(badHand.rate * 100).toFixed(0)}% and ${badHand.walls} walls, foot brake ${(badFoot.rate * 100).toFixed(0)}% and ${badFoot.walls} walls`;
+  if (badHand.rate < badFoot.rate + 0.15 || badHand.walls > badFoot.walls / 2) bad(`${clumsyNote}: not clearly easier`);
+  if (change(hand) < -2) bad(`${change(hand).toFixed(1)}% on the time of driving without drifts: too good`);
+  if (!(hand.gain > 0.02 && hand.gain < 0.12)) bad(`a handbrake drift gives ${hand.gain.toFixed(3)} nitro`);
+  return `${clumsyNote}; done tidily, from ${hand.tries} tries: handbrake ${(hand.rate * 100).toFixed(0)}%, foot brake ${(foot.rate * 100).toFixed(0)}% of ${foot.tries}; nitro +${hand.gain.toFixed(3)}; race time against no drifting ${change(hand) >= 0 ? '+' : ''}${change(hand).toFixed(1)}%`;
+});
+
 await part('cuts', 'every shortcut can be driven, is recorded, and pays off for a good driver', (bad) => {
   const gain = [];
   for (const def of TRACKS) {

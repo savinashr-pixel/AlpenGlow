@@ -278,7 +278,7 @@ function makeRamps(taken) {
   }
   return out;
 }
-const sq = snapTo(-130, -415), sh = headingAt(sq);
+const sq = snapTo(-60, -372), sh = headingAt(sq);
 export const ROAM = {
   id: 'valmora', name: 'Valmora', size: HALF * 2, waterLevel: WATER, spawn: { x: r2(sq.v.x - Math.cos(sh) * 3.6), z: r2(sq.v.z + Math.sin(sh) * 3.6), heading: sh }, regions: REGIONS,
   roads: NET.roads.filter((r) => !r.secret).map((r) => ({ id: r.id, name: r.name, kind: r.kind, width: r.width, surface: r.surface, points: r.v.map((v) => ({ x: r2(v.x), y: v.y, z: r2(v.z) })) })),

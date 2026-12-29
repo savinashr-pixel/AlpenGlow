@@ -7,7 +7,7 @@ const HALF = 2048, TILE = 512, T = (HALF * 2) / TILE;
 const SURF = { asphalt: ['#4b4a58', '#565464'], dirt: ['#a47a55', '#b58a62'], sand: ['#dcbc86', '#e6cb98'], snow: ['#dbe6f6', '#e8f0fb'], ice: ['#a9dcf2', '#c4e9f8'] };
 const KIND = (r) => (r.surface === 'asphalt' ? (r.kind === 'highway' ? 1 : r.kind === 'mountain' ? 3 : 2) : r.surface === 'snow' ? 5 : r.surface === 'ice' ? 6 : 4);
 
-export function buildRoads({ map, paint, mats, scene }) {
+export function buildRoads({ map, paint, mats, scene, L }) {
   const { ROAM, heightAt, roadAt } = map, tiles = new Map(), group = new THREE.Group(), q = {}; group.name = 'roads';
   const tile = (x, z) => { const k = Math.floor((x + HALF) / TILE) + T * Math.floor((z + HALF) / TILE); let t = tiles.get(k); if (!t) tiles.set(k, (t = { road: { p: [], c: [], r: [] }, loose: { p: [], c: [], r: [] }, side: { p: [], c: [] } })); return t; };
   const push = (b, pts, cols, rds) => { for (const i of [0, 1, 2, 1, 3, 2]) { b.p.push(...pts[i]); b.c.push(...cols[i]); if (rds) b.r.push(...rds[i]); } };
@@ -21,11 +21,12 @@ export function buildRoads({ map, paint, mats, scene }) {
       const a = P[Math.max(0, i - 1)], b = P[Math.min(P.length - 1, i + 1)], l = Math.hypot(b.x - a.x, b.z - a.z), tx = (b.x - a.x) / l, tz = (b.z - a.z) / l, p = P[i]; if (i) along += Math.hypot(p.x - P[i - 1].x, p.z - P[i - 1].z);
       
       let plain = false; for (const o of [-hw - 1, -hw * 0.5, hw * 0.5, hw + 1]) { const w = roadAt(p.x - tz * o, p.z + tx * o, q); if (w && q.roadId !== r.id && q.edge < 1) plain = true; }
-      const dip = plain && kind > 3, at = (o) => { const x = p.x - tz * o, z = p.z + tx * o; return [x, heightAt(x, z) - (dip && Math.abs(o) <= hw && under(x, z) ? 0.3 : 0), z]; };
+      const dip = plain && kind > 3, memo = new Map(), at = (o) => { let v = memo.get(o); if (!v) { const x = p.x - tz * o, z = p.z + tx * o; memo.set(o, (v = [x, heightAt(x, z) - (dip && Math.abs(o) <= hw && under(x, z) ? 0.3 : 0), z])); } return [v[0], v[1], v[2]]; }, // each row is used by two strips
+        dyes = new Map(), dye = (o, w) => { const k = o + w[1] * 1e4; let v = dyes.get(k); if (!v) { paint(w[0], w[2], w[1], (v = []), 0, 8); dyes.set(k, v); } return [v[0], v[1], v[2]]; };
       const bridge = roadAt(p.x, p.z, q)?.bridge && q.roadId === r.id, off = bridge ? [hw, hw + 0.9, hw + 1.9, hw + 1.9] : [hw, hw + 1.5, hw + 3.6, hw + 6.2, hw + 9.6];
-      rows.push({ at, along, plain, bridge, off, n: noise2(p.x * 0.03, p.z * 0.03), x: p.x, z: p.z });
+      rows.push({ at, dye, along, plain, bridge, off, n: noise2(p.x * 0.03, p.z * 0.03), x: p.x, z: p.z });
     }
-    const lanes = (loose ? [-1, -0.75, -0.5, -0.25, 0, 0.25, 0.5, 0.75, 1] : [-1, -0.5, 0, 0.5, 1]).map((v) => v * hw);
+    const lanes = (loose && L.lanes > 4 ? [-1, -0.75, -0.5, -0.25, 0, 0.25, 0.5, 0.75, 1] : [-1, -0.5, 0, 0.5, 1]).map((v) => v * hw);
     for (let i = 0; i < rows.length - 1; i++) {
       const A = rows[i], B = rows[i + 1], t = tile((A.x + B.x) / 2, (A.z + B.z) / 2), k = A.plain || B.plain ? (kind < 4 ? 0 : kind) : kind, shade = (R) => { const c = col[0].clone().lerp(col[1], R.n); return [c.r, c.g, c.b]; }, ca = shade(A), cb = shade(B);
       for (let j = 0; j < lanes.length - 1; j++) push(kind > 3 ? t.loose : t.road, [A.at(lanes[j]), A.at(lanes[j + 1]), B.at(lanes[j]), B.at(lanes[j + 1])], [ca, ca, cb, cb], [[lanes[j], A.along, hw, k], [lanes[j + 1], A.along, hw, k], [lanes[j], B.along, hw, k], [lanes[j + 1], B.along, hw, k]]);
@@ -35,7 +36,7 @@ export function buildRoads({ map, paint, mats, scene }) {
         if (br && j === 2) for (const m of [1, 3]) pts[m][1] = Math.max(-14, pts[m - 1][1] - 3.2); // the bridge's side
         else { if (roadAt(mx, mz, q) && q.edge < -0.25) hide = true; for (const w of pts) if (!hide && roadAt(w[0], w[2], q) && q.roadId !== r.id && q.edge < -0.6) hide = true; if (j === off.length - 2) for (const m of [1, 3]) pts[m][1] -= 0.12; }
         if (hide) continue;
-        const cols = pts.map((w, m) => { const o = []; if (br) { const g = j === 2 ? 0.3 : 0.42; o.push(g, g * 0.96, g * 1.02); } else { paint(w[0], w[2], w[1], o, 0, 8); if (j === 0 && kind < 4) { const e = m % 2 ? 0.3 : 0.75; o[0] = lerp(o[0], 0.3, e); o[1] = lerp(o[1], 0.27, e); o[2] = lerp(o[2], 0.28, e); } } return o; });
+        const cols = pts.map((w, m) => { let o; if (br) { const g = j === 2 ? 0.3 : 0.42; o = [g, g * 0.96, g * 1.02]; } else { o = (m < 2 ? A : B).dye(s * off[j + (m % 2)], w); if (j === 0 && kind < 4) { const e = m % 2 ? 0.3 : 0.75; o[0] = lerp(o[0], 0.3, e); o[1] = lerp(o[1], 0.27, e); o[2] = lerp(o[2], 0.28, e); } } return o; });
         push(t.side, s > 0 ? pts : [pts[1], pts[0], pts[3], pts[2]], s > 0 ? cols : [cols[1], cols[0], cols[3], cols[2]]);
       }
       if (br) { // underside and piers

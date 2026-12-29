@@ -1,9 +1,10 @@
-// Chase, close, hood and cinematic cameras.
+// Chase, close, hood, cockpit and cinematic cameras.
 import * as THREE from 'three';
 import { clamp, lerp } from './util.js';
 
+const FAST = 83.3; // the speed limit, m/s: views and streaks are at their widest here
 const angle = (a) => Math.atan2(Math.sin(a), Math.cos(a));
-const MODES = { chase: { dist: 7.6, h: 2.95, look: 11, lookH: 1.15, fov: 63 }, close: { dist: 5.3, h: 2.05, look: 12, lookH: 1.15, fov: 68 }, hood: { dist: -0.35, h: 1.32, look: 22, lookH: 0.95, fov: 72 } };
+const MODES = { chase: { dist: 7.6, h: 2.95, look: 11, lookH: 1.15, fov: 63 }, close: { dist: 5.3, h: 2.05, look: 12, lookH: 1.15, fov: 68 }, hood: { dist: -0.35, h: 1.32, look: 22, lookH: 0.95, fov: 72 }, cockpit: { fov: 68 } };
 const SHOTS = ['side', 'heli', 'front', 'side', 'lead', 'heli'], RACING = { phase: 'racing' };
 
 export function createCameraRig(track, ground) {
@@ -12,6 +13,17 @@ export function createCameraRig(track, ground) {
   const fit = (fov) => { const f = cam.aspect < 1.25 ? fov + (1.25 - cam.aspect) * 26 : fov; if (Math.abs(cam.fov - f) > 0.02) { cam.fov = f; cam.updateProjectionMatrix(); } };
   const feature = (s) => ground.feat[(((Math.floor((s / track.length) * n) % n) + n) % n)];
   const at0 = (c, ds, d, h) => { if (!c.branch || !track.sampleFor) return track.toWorld(c.s + ds, d, h); const q = track.sampleFor(c, ds), p = q.pos; return { x: p.x + q.right.x * d + q.up.x * h, y: p.y + q.right.y * d + q.up.y * h, z: p.z + q.right.z * d + q.up.z * h }; };
+  // from the driver's eyes. seat(c, dt) gives the car's matrix with its roll already calmed, and the eyes in the car's space
+  const base = new THREE.Quaternion(), turn = new THREE.Quaternion(), eul = new THREE.Euler(0, 0, 0, 'YXZ'), head = { x: 0, y: 0, z: 0, yaw: 0, v: 0, h: 0 }, scl = new THREE.Vector3();
+  function cockpit(c, dt) {
+    const p = api.seat?.(c, dt); if (!p) { chase(c, dt, MODES.hood, RACING, true); return; }
+    if (snap) { head.x = head.z = head.y = head.yaw = 0; head.v = c.speed; head.h = c.pos.y; }
+    // the head gives way a few centimetres to braking, bends and bumps, always slowly
+    const acc = clamp((c.speed - head.v) / Math.max(dt, 1e-3), -30, 30), st = clamp(c.steer || 0, -1, 1), k = 1 - Math.exp(-dt * 5); head.v = c.speed;
+    head.x += (st * clamp(c.speed / 60) * 0.03 - head.x) * k; head.z += (-acc * 0.0011 - head.z) * k; head.yaw += (-st * 0.11 - head.yaw) * k; head.y += ((c.airborne ? 0.012 : 0) - head.y) * k;
+    p.matrix.decompose(cam.position, base, scl); cam.position.set(p.eye.x + head.x, p.eye.y + head.y, p.eye.z + head.z).applyMatrix4(p.matrix);
+    cam.quaternion.copy(base).multiply(turn.setFromEuler(eul.set(-0.1, Math.PI + head.yaw, 0))); fit(MODES.cockpit.fov + clamp(c.speed / FAST) * 5 + kick * 4);
+  }
   const covered = (s) => { const f = feature(s); return !!f && (f.type === 'tunnel' || f.type === 'cave'); };
 
   function chase(c, dt, m, state, hood) {
@@ -22,7 +34,7 @@ export function createCameraRig(track, ground) {
     if (state.phase === 'countdown' && !hood) { const k = clamp((state.countdown - 0.3) / 3), e = k * k * (3 - 2 * k); yw += e * 1.5; dist += e * 3; h += e * 0.6; }
     const sx = Math.sin(yw), cz = Math.cos(yw), grade = c.airborne ? 0 : s.tangent.y / Math.max(0.2, Math.hypot(s.tangent.x, s.tangent.z)), roll = clamp(-s.right.y, -0.2, 0.2) * 0.45;
     cam.position.set(c.pos.x - sx * dist, y + h - grade * dist * 0.75, c.pos.z - cz * dist); at.set(c.pos.x + Math.sin(yaw) * m.look, y + m.lookH + grade * m.look * 0.8, c.pos.z + Math.cos(yaw) * m.look);
-    cam.up.set(s.right.x * roll, 1, s.right.z * roll).normalize(); cam.lookAt(at); fit(m.fov + clamp(c.speed / 95) * 13 + kick * 9);
+    cam.up.set(s.right.x * roll, 1, s.right.z * roll).normalize(); cam.lookAt(at); fit(m.fov + clamp(c.speed / FAST) * 13 + kick * 9);
   }
   // the high orbit only where nothing tall stands close to the road; elsewhere it stays above the tarmac
   const open = ['salt', 'coast', 'glacier', 'canyon'].includes(track.def.theme);
@@ -52,17 +64,18 @@ export function createCameraRig(track, ground) {
     else { const d = at0(c, -13, seed > 0.5 ? 4.5 : -4.5, 5.6); want.set(d.x, d.y, d.z); at.set(c.pos.x + sh * 30, c.pos.y + 3, c.pos.z + ch * 30); fit(56); }
     want.y = Math.max(want.y, ground.at(want.x, want.z) + 2.2); cam.position.copy(want); cam.lookAt(at); // rigid to the car, so speed never drags the camera behind
   }
-  return {
-    camera: cam, covered, get mode() { return mode; },
-    setMode(m) { if (m === 'cinematic' || MODES[m]) { mode = m; snap = true; shot = -1; shotT = 0; } },
+  const api = {
+    camera: cam, covered, seat: null, get mode() { return mode; },
+    setMode(m) { if (m === 'cinematic' || MODES[m]) { mode = m; snap = true; shot = -1; shotT = 0; const near = m === 'cockpit' ? 0.06 : 0.25; if (cam.near !== near) { cam.near = near; cam.updateProjectionMatrix(); } } },
     kick(v) { shake = Math.min(1, shake + v); },
     update(c, dt, state) {
       t += dt; kick += ((c.nitroActive ? 1 : c.boost ? 0.4 : 0) - kick) * (1 - Math.exp(-dt * 5));
-      if (mode === 'cinematic') cinematic(c, dt); else { chase(c, dt, MODES[mode], state, mode === 'hood'); snap = false; }
-      shake *= Math.exp(-dt * 5.5); const a = shake * 0.22 + (mode === 'cinematic' ? 0 : kick * 0.018 + (c.offroad ? clamp(c.speed / 50) * 0.035 : 0));
+      if (mode === 'cinematic') cinematic(c, dt); else if (mode === 'cockpit') { cockpit(c, dt); snap = false; } else { chase(c, dt, MODES[mode], state, mode === 'hood'); snap = false; }
+      shake *= Math.exp(-dt * 5.5); const a = shake * (mode === 'cockpit' ? 0.03 : 0.22) + (mode === 'cinematic' || mode === 'cockpit' ? 0 : kick * 0.018 + (c.offroad ? clamp(c.speed / 50) * 0.035 : 0));
       if (a > 0.002) { cam.position.x += Math.sin(t * 47) * a * 0.6; cam.position.y += Math.sin(t * 61 + 1) * a; cam.rotateZ(Math.sin(t * 39) * a * 0.05); }
       cam.updateMatrixWorld();
     },
     resize(w, h) { cam.aspect = w / h; cam.updateProjectionMatrix(); },
   };
+  return api;
 }

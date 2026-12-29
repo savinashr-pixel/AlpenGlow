@@ -7,7 +7,8 @@ import { DRESS } from './scenery2.js';
 const CLEAR = 9.5, CHUNK = 430;
 
 export class Scatter {
-  constructor(track, ground, th, mats, density = 1) {
+  constructor(track, ground, th, mats, density = 1, reach = 0) {
+    this.reach = reach; // phones: nothing is drawn further away than this (metres), 0 = no limit
     Object.assign(this, { track, ground, th, mats, density });
     this.group = new THREE.Group(); this.rand = rng(hashStr(track.def.id) + 77); this.chunks = []; this.m = new THREE.Matrix4(); this.q = new THREE.Quaternion(); this.taken = [];
     this.box = { x0: ground.x0 + 130, z0: ground.z0 + 130, x1: ground.x0 + (ground.nx - 1) * 11 - 130, z1: ground.z0 + (ground.nz - 1) * 11 - 130 };
@@ -17,8 +18,9 @@ export class Scatter {
   wet(x, z) { const W = this.th.water; return W && !W.lava && this.ground.at(x, z) < W.y + 0.5; }
   // Turns a list of [x, y, z, yaw, scale] into chunked instanced meshes.
   emit(name, geo, list, { mat = this.mats.prop, cast = true, range = 1e9 } = {}) {
+    if (this.reach) range = Math.min(range * 0.7, this.reach);
     const g = geo.build ? geo.build() : geo; if (!list.length) { g.dispose(); return; }
-    const cells = new Map(), split = list.length > 70 || range < 1e8, size = range < 1e8 ? Math.min(CHUNK, range) : CHUNK;
+    const cells = new Map(), split = list.length > (this.reach ? 14 : 70) || (range < 1e8 && !this.reach), size = this.reach ? 260 : range < 1e8 ? Math.min(CHUNK, range) : CHUNK;
     for (const t of list) { const k = split ? `${Math.floor(t[0] / size)},${Math.floor(t[2] / size)}` : 'all'; (cells.get(k) || cells.set(k, []).get(k)).push(t); }
     const Y = new THREE.Vector3(0, 1, 0), pos = new THREE.Vector3(), sc = new THREE.Vector3();
     for (const L of cells.values()) {

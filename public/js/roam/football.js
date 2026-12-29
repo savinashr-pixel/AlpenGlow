@@ -6,7 +6,7 @@ import { CARS } from '../../../shared/catalog.js';
 import { clamp, mulberry, wrap } from './util.js';
 
 export const FOOTBALL_RULES = [
-  'Push the ball into the far goal. Three minutes on the clock; it stops after a goal.',
+  'The ball drops at the centre and rolls off in any direction. Push it into the far goal. Three minutes on the clock; it stops after a goal.',
   'A long shot, struck from well inside your own half, counts double.',
   'Level at the whistle? The next goal wins. After two more minutes it stays a draw.',
   'Hitting the ball fast lifts it. Nitro fills by itself during a match, and a little more with every touch.',
@@ -18,11 +18,11 @@ export const TEAMS = [
   { id: 'dockers', name: 'Calder Dockers', short: 'DOC', color: '#ffc857' }, { id: 'owls', name: 'Tannwood Owls', short: 'OWL', color: '#8fe388' },
   { id: 'embers', name: 'Gulch Embers', short: 'EMB', color: '#ff3d7f' }, { id: 'frost', name: 'Auren Frost', short: 'FRO', color: '#c58bff' },
 ];
-/** pace: share of top speed used; react: seconds between decisions; aim: error in radians; reach: seconds they read the ball ahead; boost: use of nitro; craft: how well they allow for the way the ball is already moving. */
+/** pace: share of top speed used; react: seconds between decisions; aim: error in radians; reach: seconds they read the ball ahead; boost: use of nitro; craft: how well they allow for the way the ball is already moving; car: pull of their cars against the player's. */
 export const FOOTBALL_LEVELS = {
-  beginner: { pace: 0.4, react: 0.75, aim: 0.6, reach: 0.8, boost: 0, craft: 0 }, easy: { pace: 0.55, react: 0.45, aim: 0.4, reach: 1.3, boost: 0, craft: 0.2 },
-  normal: { pace: 0.75, react: 0.25, aim: 0.2, reach: 1.8, boost: 0.25, craft: 0.45 }, hard: { pace: 0.86, react: 0.16, aim: 0.12, reach: 2.3, boost: 0.5, craft: 0.7 },
-  expert: { pace: 0.95, react: 0.1, aim: 0.07, reach: 2.7, boost: 0.8, craft: 0.9 }, legend: { pace: 1.04, react: 0.06, aim: 0.05, reach: 3, boost: 1, craft: 1 },
+  beginner: { pace: 0.4, react: 0.75, aim: 0.6, reach: 0.8, boost: 0, craft: 0, car: 0.7 }, easy: { pace: 0.55, react: 0.45, aim: 0.4, reach: 1.3, boost: 0, craft: 0.2, car: 0.8 },
+  normal: { pace: 0.75, react: 0.25, aim: 0.2, reach: 1.8, boost: 0.25, craft: 0.45, car: 0.9 }, hard: { pace: 0.86, react: 0.16, aim: 0.12, reach: 2.3, boost: 0.5, craft: 0.7, car: 0.98 },
+  expert: { pace: 0.95, react: 0.1, aim: 0.07, reach: 2.7, boost: 0.8, craft: 0.9, car: 1.07 }, legend: { pace: 1.04, react: 0.06, aim: 0.05, reach: 3, boost: 1, craft: 1, car: 1.14 },
 };
 const MATES = ['Pell', 'Tova', 'Quill', 'Storr', 'Rinn', 'Falk', 'Weir', 'Lunde', 'Voss', 'Drum'];
 const H = 1 / 120, CLOCK = 180, EXTRA = 120, HARD = ['hard', 'expert', 'legend'];
@@ -37,7 +37,8 @@ export function createFootball({ map, roam, site, size = 1, difficulty = 'normal
   const flat = { ROAM: { size: 1e6, waterLevel: -1e9 }, heightAt: () => A.y, surfaceAt: () => 'asphalt', collidersNear: (x, z, r, out) => { out.length = 0; return out; } };
   const cars = [], ai = [], names = [...MATES], from = site.gate || site, bodies = CARS.filter((c) => !c.special && c.body !== 'cab');
   // Everybody drives a car like the player's own, so the garage does not decide the match.
-  const own = player.stats || CARS.find((c) => c.id === player.carId)?.stats || {}, kit = { topSpeed: (own.topSpeed ?? 70) * Math.min(1, 0.78 + 0.22 * level.pace), accel: (own.accel ?? 18) * Math.min(1, 0.7 + 0.32 * level.pace), handling: own.handling ?? 0.7, grip: own.grip ?? 0.65, nitro: own.nitro ?? 2.5 };
+  const own = player.stats || CARS.find((c) => c.id === player.carId)?.stats || {}, kit = { topSpeed: (own.topSpeed ?? 62) * (0.6 + 0.4 * level.car), accel: (own.accel ?? 18) * level.car, handling: own.handling ?? 0.7, grip: own.grip ?? 0.65, nitro: own.nitro ?? 2.5 };
+  const fast = Math.min(70, own.topSpeed ?? 62);
   for (let t = 0; t < 2; t++) for (let i = 0; i < size; i++) {
     const me = t === 0 && i === 0, look = bodies[Math.floor(rng() * bodies.length)], name = me ? 'You' : names.splice(Math.floor(rng() * names.length), 1)[0];
     const c = {
@@ -54,7 +55,7 @@ export function createFootball({ map, roam, site, size = 1, difficulty = 'normal
     arena: { x: A.x, z: A.z, hx: A.W, hz: A.L, rot: A.heading }, lastTouch: null, lastScorer: null, possession: [0.5, 0.5], stats: { shots: [0, 0], saves: [0, 0] }, summary: null,
   };
   b.landing = null;
-  const engines = ai.map((c) => c.car), path = Array.from({ length: 31 }, () => ({ x: 0, y: 0, z: 0 })), lb = { x: 0, z: 0 }, tmp = {}, touches = [0, 0], mute = () => {};
+  const engines = ai.map((c) => c.car), path = Array.from({ length: 31 }, () => ({ x: 0, y: 0, z: 0 })), lb = { x: 0, z: 0 }, tmp = {}, touches = [0, 0], strikes = [null, null], mute = () => {};
   let readT = 0, roleT = 0, played = 0, touchZ = 0, touchT = -9, target = -1, still = 0, restX = 0, restZ = 0, elapsed = 0, seenSec = 0, auto = null, out = null;
 
   // ------------------------------------------------------------------ setting up
@@ -65,7 +66,8 @@ export function createFootball({ map, roam, site, size = 1, difficulty = 'normal
       if (c.isPlayer) roam.teleport(w.x, w.z, h); else { c.car.place(w.x, w.z, h); if (Number.isFinite(k.nitro)) k.nitro = Math.max(0.35, k.nitro); }
       c.home = { x: w.x, z: w.z, h }; c.goal.go = false; c.back = c.wedge = c.idle = 0; publish(c);
     }
-    ball.reset(A.x, A.z, 0); b.landing = null; state.phase = 'kickoff'; state.countdown = 3.4; state.lastTouch = null; target = -1; still = 0; restX = b.x; restZ = b.z; readT = roleT = 0;
+    // It hangs over the centre spot, then drops.
+    ball.reset(A.x, A.z, 9); b.landing = null; state.phase = 'kickoff'; state.countdown = 3.4; state.lastTouch = null; strikes[0] = strikes[1] = null; target = -1; still = 0; restX = b.x; restZ = b.z; readT = roleT = 0;
   }
   function publish(c) {
     const k = c.car.c, h = k.course + k.slide; c.pos.x = c.x = k.x; c.pos.y = k.y; c.pos.z = c.z = k.z; c.heading = wrap(h); c.speed = k.v; c.vx = Math.sin(k.course) * k.v + k.bx; c.vz = Math.cos(k.course) * k.v + k.bz; c.vy = k.vy;
@@ -109,7 +111,7 @@ export function createFootball({ map, roam, site, size = 1, difficulty = 'normal
     }
     if (role === 'support') { G.x = clamp(bx0 * 0.35 - Math.sign(bx0 || 1) * 7, -W * 0.7, W * 0.7); G.z = clamp(bz0 - 21, -L + 10, L - 24); G.speed = Math.hypot(G.x - me.x, G.z - me.z) * 1.2; return; }
     // Chase. For each moment on the ball's path: which way can it be hit, where must the car be for that, and is there time?
-    const v = Math.abs(c.car.c.v), vmax = 70 * Math.min(1, lv.pace), last = Math.round(lv.reach * 10); let ax = 0, az = 1, bx = 0, bz = 0, d = 1, line = 0;
+    const v = Math.abs(c.car.c.v), vmax = fast * Math.min(1, lv.pace), last = Math.round(lv.reach * 10); let ax = 0, az = 1, bx = 0, bz = 0, d = 1, line = 0;
     // Stay with the last plan while it still works, so quick thinkers do not dither.
     const plan = Math.round((c.plan - elapsed) * 10), keep = plan >= 0 && plan <= last && touchT < c.planned;
     for (let q = keep ? -1 : 0; q <= last; q += q < 0 ? 1 : 2) {
@@ -141,9 +143,10 @@ export function createFootball({ map, roam, site, size = 1, difficulty = 'normal
     if ((c.think -= dt) <= 0) { c.think = lv.react * (0.8 + rng() * 0.4); c.err = (rng() + rng() - 1) * lv.aim * 1.6; decide(c, lv); } else sense(c);
     if (!G.go) { I.throttle = 1; I.brake = I.steer = 0; I.nitro = false; return I; }
     const dx = G.x - c.l.x, dz = G.z - c.l.z, d = Math.hypot(dx, dz), e = wrap(Math.atan2(dx, dz) - c.l.h), off = Math.abs(e), { v } = k;
-    let want = Math.min(G.speed, 70 * lv.pace); if (off > 0.06) want = Math.min(want, off > 1.45 ? 11 : Math.max(11, Math.sqrt((c.car.cornering() * 0.9 * d) / (2 * Math.sin(off)))));   // no faster than the bend allows
+    let want = Math.min(G.speed, fast * lv.pace); if (off > 0.06) want = Math.min(want, off > 1.45 ? 11 : Math.max(11, Math.sqrt((c.car.cornering() * 0.9 * d) / (2 * Math.sin(off)))));   // no faster than the bend allows
      if (G.speed < 9 && d < 3) want = 0;
-    I.steer = clamp(-e * 2.6, -1, 1);
+    // Aim off for the wheel's lag, and never hold full lock at speed: that would start a slide.
+    const lock = v > 24 ? 0.92 : 1; I.steer = clamp((-(e + k.w * (lv.lag ?? 0.03)) * (lv.gain ?? 6)) / Math.max(0.4, c.car.turnRate(Math.max(5, Math.abs(v)))), -lock, lock);
     // Turning right round next to a wall: take the side with room.
     if (off > 1.7 && Math.abs(v) < 26) {
       if ((c.swing -= dt) <= 0) { const r = I.steer > 0 ? 1 : -1, ox = -Math.cos(c.l.h) * 11, oz = Math.sin(c.l.h) * 11; c.turn = A.wall(c.l.x + ox * r, c.l.z + oz * r, 1, false) && !A.wall(c.l.x - ox * r, c.l.z - oz * r, 1, false) ? -r : r; c.swing = 0.6; }
@@ -152,6 +155,15 @@ export function createFootball({ map, roam, site, size = 1, difficulty = 'normal
     // A target inside the turning circle is never reached by circling: back up, turning towards it.
     if (c.back <= 0 && c.rest <= 0 && off > 0.8 && v < 15 && d < (off > 1.57 ? 15 : 13 * Math.sin(off))) { c.back = 0.75 + 0.2 * off; c.rest = c.back + 0.7; }
     c.rest -= dt;
+    // Never bump the ball towards the own goal: go round it.
+    if (!lv.free && state.phase !== 'goal' && b.y < A.y + b.r + 1.6) {
+      const t = side(c); A.local(b.x, b.z, tmp); const x = tmp.x * t - c.l.x, z = tmp.z * t - c.l.z, r = Math.hypot(x, z) || 1, hx = Math.sin(c.l.h), hz = Math.cos(c.l.h), front = (x * hx + z * hz) / r;
+      if (r < 9 + Math.max(0, v) * 0.8 && front > 0.5 && z / r < -0.15 && hz < 0.25) {
+        // Pass it on the side the car is already on, unless a wall is there.
+        const to = Math.atan2(x, z), miss = 4.6; let s = wrap(c.l.h - to) > 0 ? 1 : -1; if (Math.abs(tmp.x) > A.W - 7) s = (tmp.x * t > 0 ? -1 : 1) * (z < 0 ? 1 : 1);
+        const way = to + s * Math.asin(Math.min(0.95, miss / r)), off2 = wrap(way - c.l.h); I.steer = clamp((-off2 * 6) / Math.max(0.4, c.car.turnRate(Math.max(5, v))), -1, 1); if (Math.abs(off2) > 0.6 && r < 8) { I.throttle = 0; I.brake = 0.8; } else { I.throttle = 1; I.brake = 0; }
+      }
+    }
     const nose = A.wall((c.l.x + Math.sin(c.l.h) * 3.4), (c.l.z + Math.cos(c.l.h) * 3.4), 0.6, true); if (nose && off > 0.7 && Math.abs(v) < 7 && c.back <= 0) c.back = 0.55;   // nose to the wall: back off and turn
     c.wedge = want > 5 && Math.abs(v) < 1.5 && c.back <= 0 ? c.wedge + dt : 0; if (c.wedge > 0.7) { c.back = 0.8; c.wedge = 0; }
     if (c.back > 0) { c.back -= dt; I.throttle = 0; I.brake = 1; I.steer = -Math.sign(I.steer || 1) * 0.8; I.nitro = false; }
@@ -174,12 +186,14 @@ export function createFootball({ map, roam, site, size = 1, difficulty = 'normal
     touchT = elapsed;
     // A defender who only gets a corner of a shot on target does not take the goal from the shooter.
     if (was === 1 - t && target === was) return;
-    touchZ = tmp.z * side(c); state.lastTouch = { id: c.id, team: t, name: c.name };
+    touchZ = tmp.z * side(c); strikes[t] = { id: c.id, team: t, name: c.name, at: elapsed, z: touchZ }; state.lastTouch = { id: c.id, team: t, name: c.name, pushed: (c.vx * A.sin + c.vz * A.cos) * side(c) < -4 };
   }
 
   // ------------------------------------------------------------------ the match
   function goal(t, emit) {
-    const l = state.lastTouch, own = l ? l.team !== t : false, points = !own && l && touchZ < -8 ? 2 : 1, speed = Math.hypot(b.vx, b.vy, b.vz); state.score[t] += points;
+    // Off a defender who was only in the way it is still the attacker's goal.
+    let l = state.lastTouch; if (l && l.team !== t && strikes[t] && elapsed - strikes[t].at < (l.pushed ? 2.5 : 7)) { l = strikes[t]; touchZ = l.z; }
+    const own = l ? l.team !== t : false, points = !own && l && touchZ < -8 ? 2 : 1, speed = Math.hypot(b.vx, b.vy, b.vz); state.score[t] += points;
     state.lastScorer = { name: l?.name ?? '', id: l?.id ?? null, team: t, own, points, speed }; state.phase = 'goal'; state.countdown = 2.6;
     emit.event({ type: 'goal', team: t, points, own, name: l?.name, speed }); emit.sound(t === 0 ? 'fare' : 'lost'); emit.message(points === 2 ? `Long shot! Two points for ${state.teams[t].name}` : own ? 'Own goal' : t === 0 ? 'Goal!' : `${them.name} score`, 'big');
   }
@@ -198,6 +212,7 @@ export function createFootball({ map, roam, site, size = 1, difficulty = 'normal
     if (state.phase === 'kickoff') {
       const was = Math.ceil(state.countdown); state.countdown = Math.max(0, state.countdown - dt); const n = Math.ceil(state.countdown); if (n !== was && n > 0 && n <= 3) emit.sound('tick');
       hold(); if (state.countdown > 0) return;
+      { const a = rng() * 6.283, w = 2 + rng() * 5; b.vx = Math.sin(a) * w; b.vz = Math.cos(a) * w; b.vy = 0; }                                   // no two kick-offs are alike
       state.phase = state.overtime ? 'overtime' : 'play'; emit.sound('go'); emit.event({ type: 'kickoff' });
     }
     // Out of the arena (recover key, a gap)? Back to the own half.

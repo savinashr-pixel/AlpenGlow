@@ -98,7 +98,7 @@ function gateTimes(g, n) {
   return out;
 }
 // How the clock compares with that tidy lap: below 1 leaves time to spare.
-const GATE_PACE = { beginner: 0.78, easy: 0.86, normal: 0.93, hard: 0.98, expert: 1.02, legend: 1.05 };
+const GATE_PACE = { beginner: 0.78, easy: 0.86, normal: 0.93, hard: 0.98, expert: 1.02, legend: 1.04 };
 const checkpoint = {
   together: false,
   init(g) {

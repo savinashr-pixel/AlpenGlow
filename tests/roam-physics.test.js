@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import * as map from '../shared/roam/map.js';
 import * as meadow from '../public/js/physics/fake-map.js';
 import { CARS } from '../shared/catalog.js';
+import { MAX_SPEED } from '../shared/limits.js';
 import { createRoam, nearestRoad } from '../public/js/physics/roam.js';
 import { createRoamAutopilot } from '../public/js/physics/path-driver.js';
 import { createVehicle, VEHICLE } from '../public/js/physics/vehicle.js';
-import { createPursuit, PURSUIT } from '../public/js/physics/pursuit.js';
 import { createBall, collideCars, BALL } from '../public/js/physics/ball.js';
 
 const S = { topSpeed: 80, accel: 22, handling: 0.8, grip: 0.8, nitro: 3 };
@@ -130,33 +130,23 @@ test('football cars shove each other apart and gain no speed', () => {
   assert.ok(hits > 0 && Math.hypot(cars[0].c.x - cars[1].c.x, cars[0].c.z - cars[1].c.z) > 1.9); assert.ok(Math.abs(cars[0].c.v) <= 80);
 });
 
-const chase = (roles, o = {}) => {
-  const units = roles.map((role, i) => { const vehicle = createVehicle({ map: { ...meadow, heightAt: () => 6, surfaceAt: () => 'asphalt', collidersNear: (x, z, r, out) => { out.length = 0; return out; } }, stats: S }); vehicle.place(300 + i * 20, 0, 0); return { id: role + i, role, vehicle }; });
-  const ev = []; return { units, ev, p: createPursuit({ units, ...o }), emit: (type, e) => ev.push({ type, ...e }) };
-};
-test('pursuit: hits wear a suspect down, leaning counts little, and it recovers when left alone', () => {
-  const ram = (closing, o) => {
-    const k = chase(['cop', 'robber'], o); let n = 0;
-    while (!k.p.suspects[0].caught && n++ < 60) {
-      k.units[1].vehicle.place(300, 30, 0); k.units[0].vehicle.place(300, 20, 0); k.units[0].vehicle.c.v = closing; k.units[1].vehicle.c.v = 0.001;
-      for (let i = 0; i < 90; i++) { for (const u of k.units) u.vehicle.step({ throttle: 0 }, 1 / 120, () => {}); k.p.step(1 / 120, k.emit); }
-    }
-    return [n, k];
-  };
-  const [firm, k] = ram(16), [soft] = ram(6), [tough] = ram(16, { toughness: 1.6 });
-  assert.ok(firm >= 3 && firm <= 12, `${firm} firm hits`); assert.ok(soft > firm, `${soft} soft hits`); assert.ok(tough > firm);
-  assert.ok(k.ev.some((e) => e.type === 'bump') && k.ev.filter((e) => e.type === 'caught').length === 1);
-  const c = chase(['cop', 'robber']); c.p.suspects[0].worn = 0.5; c.units[0].vehicle.place(500, 0, 0);
-  for (let i = 0; i < 60 * 20; i++) c.p.step(1 / 60, c.emit);
-  assert.ok(c.p.suspects[0].worn < 0.4 && c.p.suspects[0].worn > 0.2);
+test('handbrake: tight turns at low speed, a held slide, and nothing new without it', () => {
+  const plain = { ...meadow, ROAM: { ...meadow.ROAM, size: 9000 }, heightAt: () => 6, surfaceAt: () => 'asphalt', collidersNear: (x, z, r, out) => { out.length = 0; return out; } };
+  const turn = (v, handbrake) => { const o = createRoam({ map: plain, player: { stats: S } }); o.teleport(0, 0, 0); o.vehicle.c.v = v; let far = 0, all = 0, h = 0, n = 0; while (all < Math.PI && n++ < 720) { o.step(1 / 60, { throttle: 0.6, steer: 1, handbrake }); const p = o.state.player, d = p.heading - h; all += Math.abs(Math.atan2(Math.sin(d), Math.cos(d))); h = p.heading; far = Math.max(far, Math.hypot(p.pos.x, p.pos.z)); } return far; };
+  assert.ok(turn(12, true) < turn(12, false) * 0.6 && turn(35, true) < turn(35, false) * 0.85);
+  const o = createRoam({ map: plain, player: { stats: S } }), ev = []; o.teleport(0, 0, 0); o.vehicle.c.v = 40;
+  drive(o, 2, { ...go, steer: 0.7, handbrake: true }, (p, e) => ev.push(...e)); assert.ok(o.state.player.drifting && o.state.player.handbrake); drive(o, 0.2, go, (p, e) => ev.push(...e));
+  assert.ok(ev.some((e) => e.type === 'driftBoost') && !o.state.player.drifting);
+  drive(o, 12, { throttle: 0, handbrake: true }); assert.ok(Math.abs(o.state.player.speed) < 0.6, 'comes to rest and stays there');
+  const run = (extra) => { const k = createRoam({ map, player: { stats: S } }), r = random(4); drive(k, 60, () => ({ throttle: 1, brake: r() < 0.1 ? 1 : 0, steer: r() * 2 - 1, ...extra })); return JSON.stringify(k.state.player); };
+  assert.equal(run({}), run({ handbrake: false }));
 });
-test('pursuit: a stopped suspect with police around it is boxed in, faster by more of them; a moving one is not', () => {
-  const time = (cops, v) => {
-    const k = chase([...Array(cops).fill('cop'), 'robber']); k.units.forEach((u, i) => u.vehicle.place(i < cops ? 300 + (i % 2 ? 4 : -4) : 300, i > 1 && i < cops ? 5 : 0, 0)); k.units.at(-1).vehicle.c.v = v; let t = 0;
-    while (!k.p.suspects[0].caught && t < 12) { k.p.step(1 / 60, k.emit); t += 1 / 60; } return t;
-  };
-  const one = time(1, 0), three = time(3, 0);
-  assert.ok(Math.abs(one - PURSUIT.boxTime) < 0.1 && three < one * 0.7, `${one} ${three}`); assert.ok(time(2, 25) >= 12);
+
+test('speed limit in Valmora: 83.3 m/s in every direction, downhill with nitro included', () => {
+  const steep = { ...meadow, ROAM: { ...meadow.ROAM, size: 9000 }, heightAt: (x, z) => 3000 - z * 0.3, surfaceAt: () => 'asphalt', collidersNear: (x, z, r, out) => { out.length = 0; return out; } };
+  const o = createRoam({ map: steep, player: { stats: { topSpeed: 95, accel: 30, nitro: 8, grip: 1, handling: 1 } } }); o.teleport(0, -4000, 0); let was = null, best = 0;
+  drive(o, 40, (p) => ({ ...go, nitro: true, steer: Math.sin(o.state.time) * 0.3 }), (p) => { if (was) best = Math.max(best, Math.hypot(p.pos.x - was.x, p.pos.z - was.z) * 60); was = { ...p.pos }; });
+  assert.ok(best > 80 && best <= MAX_SPEED + 0.05, `${best} m/s`);
 });
 
 test('free roam costs little', () => {

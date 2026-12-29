@@ -2,6 +2,7 @@
 // but the driver steers the path itself. The car keeps a course and a speed; the body may slide around the course,
 // so it can look wild without ever spinning out. The ground is a height function: a car cannot fall through it.
 import { TUNING, airTime, driftNitro, turnWheel } from './handling.js';
+import { MAX_SPEED, helpedTop } from '../../../shared/limits.js';
 import { NO_SKILL, readSkill, skillValue } from './skills.js';
 
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
@@ -58,7 +59,7 @@ export function createVehicle({ map, stats = {}, body = 'coupe', skill }) {
   const half = num(info.size, 4000) / 2 - 12, water = num(info.waterLevel, -1e9);
   const c = {
     x: 0, y: 0, z: 0, v: 0, course: 0, slide: 0, bx: 0, bz: 0, vy: 0, w: 0, steer: 0, air: false, airT: 0, airX: 0, airZ: 0, airTop: 0,
-    drift: 0, driftT: 0, driftLen: 0, lockT: 0, boostT: 0, nitro: VEHICLE.nitroStart, nitroOn: false, onPad: false,
+    drift: 0, driftT: 0, driftLen: 0, hand: false, handOn: false, handCd: 0, catchT: 0, lockT: 0, boostT: 0, nitro: VEHICLE.nitroStart, nitroOn: false, onPad: false,
     ramp: null, flight: null, spinDir: 0, spin: 0, spinRate: 0, touched: false, skill: NO_SKILL,
     draft: 0, surface: 'asphalt', grip: 1, topF: 1, bite: 1, offroad: false, pitch: 0, roll: 0, lean: 0, nose: 0, squash: 0, hitCd: 0, wet: 0, sunk: false,
     top: 72, accel: 14, handling: 0.6, gripS: 0.6, nitroDur: 2.5, tough: 0,
@@ -212,22 +213,32 @@ export function createVehicle({ map, stats = {}, body = 'coupe', skill }) {
 
     // Drift: brake tap (or handbrake) while turning; ends when the wheel is let go. Same timing rule as in races.
     const sp = Math.abs(c.v);
+    const pull = !!inp.handbrake && c.v > 0.5 && !c.sunk; c.handOn = pull; if (!c.drift) c.hand = false;
+    if (c.handCd > 0) c.handCd -= h;
+    // Handbrake: with some steering the rear lets go at once; the slide lasts while the lever is held and also turns the car on the spot.
+    if (pull && !c.air && c.v > 5 && c.handCd <= 0 && (c.drift ? !c.hand : Math.abs(c.steer) > 0.22)) {
+      if (!c.drift) { c.drift = Math.sign(c.steer); c.driftT = 0; c.driftLen = 0; emit('driftStart', { handbrake: true }); }
+      c.hand = true;
+    }
     if (!c.drift) {
       const ok = !c.air && c.v > 18 && Math.abs(c.steer) > 0.45;
-      c.lockT = ok && Math.abs(c.steer) > 0.95 && c.v > 32 ? c.lockT + h : 0;
-      if (ok && (brk > 0.2 || inp.handbrake || c.lockT > 0.7)) { c.drift = Math.sign(c.steer); c.driftT = 0; c.driftLen = 0; emit('driftStart', {}); }
+      c.lockT = ok && Math.abs(c.steer) > 0.95 && c.v > 27 ? c.lockT + h : 0;
+      if (ok && (brk > 0.2 || c.lockT > 0.7)) { c.drift = Math.sign(c.steer); c.driftT = 0; c.driftLen = 0; emit('driftStart', {}); }
     } else {
       c.driftT += h; c.driftLen += sp * h;
-      if (c.steer * c.drift < 0.2 || c.v < 13 || c.air) {
+      c.catchT = c.hand && c.steer * c.drift < -T.handCatch ? c.catchT + h : 0;
+      const caught = c.catchT > T.catchTime;
+      if (c.hand ? !pull || caught || c.v < 3 || c.air : c.steer * c.drift < 0.2 || c.v < 13 || c.air) {
+        if (caught) c.handCd = 0.25;
         const t = c.driftT;
         if (t > T.driftMin && c.v >= 13 && !c.air) {
           const q = clamp(t <= T.driftBest ? (t - T.driftMin) / (T.driftBest - T.driftMin) : 1 - (t - T.driftBest) / (2 * (T.driftOver - T.driftBest)), 0.3, 1);
           c.boostT = Math.max(c.boostT, 0.4 + 1.1 * q); addNitro(driftNitro(t)); emit('driftBoost', { quality: q, nitro: driftNitro(t), time: t, distance: c.driftLen });
         }
-        c.drift = 0; c.driftT = 0; c.lockT = 0;
+        c.drift = 0; c.driftT = 0; c.lockT = 0; c.hand = false;
       }
     }
-    const drifting = c.drift !== 0;
+    const drifting = c.drift !== 0, hand = drifting && c.hand, locked = pull && !drifting && !c.air;
 
     // Slope of the ground under the car, from points a few metres apart so small facets do not rattle it.
     const dx = Math.sin(c.course), dz = Math.cos(c.course), e = 2.2;
@@ -235,20 +246,20 @@ export function createVehicle({ map, stats = {}, body = 'coupe', skill }) {
     const slope = Math.hypot(gx, gz), along = gx * dx + gz * dz;
 
     // Forward
-    let top = c.top * c.topF * (1 + T.draftTop * c.draft * skillValue(c.skill, 'slipstream', 1));
-    if (nitro) top *= T.nitroTop;
-    if (c.boostT > 0) top *= 1 + T.boostTop;
+    const top = helpedTop(c.top * c.topF, nitro, c.boostT > 0, c.draft * skillValue(c.skill, 'slipstream', 1));
     let a = 0;
-    if (thr > 0 && !(brk > 0.2 && !drifting)) {
+    if (thr > 0 && !(brk > 0.2 && !drifting) && !locked) {
       if (c.v < top) { const r = Math.max(0, c.v) / top; a = c.accel * (0.55 + 0.45 * c.grip) * thr * (nitro ? T.nitroAccel : 1) * (c.boostT > 0 ? 1.5 : 1) * (1 - r * r * r); } else a = -Math.min(18, (c.v - top) * 0.9);
     } else if (c.v > 0) { a = -(3 + 0.09 * c.v); if (c.v > top) a -= Math.min(16, (c.v - top) * 0.9); }
     if (brk > 0) {
       if (c.v > 0.5) a -= T.brake * (0.45 + 0.55 * c.grip) * brk * (drifting ? 0.22 : 1);
       else if (thr < 0.1) a = c.v > -VEHICLE.reverse ? -10 * brk : 0;
     } else if (c.v < 0) a += thr > 0 ? 12 : Math.min(10, -c.v / h);
+    if (locked && c.v > 0) a -= T.handBrake * (0.45 + 0.55 * c.grip);
     if (c.air) a = 0;
     else {
-      if (drifting) a -= 2.5 + (c.driftT > 4 ? 5 : 0);
+      if (hand) a -= 1.5 + c.accel * (T.handDrag + (c.driftT > 5 ? 0.15 : 0)) * Math.min(1, sp / 30);
+      else if (drifting) a -= 2.5 + (c.driftT > 4 ? 5 : 0);
       if (sp > 1 || slope > VEHICLE.steep) a -= 9.8 * clamp(along, -1.5, 1.5) * (0.55 + 1.6 * clamp((slope - VEHICLE.steep) * 2, 0, 1));
       if (sp > 25) a -= 5 * c.steer * c.steer * clamp((sp - 25) / 45, 0, 1);
     }
@@ -259,8 +270,9 @@ export function createVehicle({ map, stats = {}, body = 'coupe', skill }) {
     if (v0 < 0 && c.v > 0 && thr < 0.1) c.v = 0;
 
     // Turning. The heading falls when turning right.
+    const tight = hand ? Math.min(sp / 3.2, 2.5 + 0.6 * c.handling, cornering() * 1.32 / Math.max(1, sp)) : 0;
     const hold = c.air ? 0.12 * skillValue(c.skill, 'airtime', 1) ** 2 : drifting ? 1.22 : 1;
-    const w = c.steer * turnRate(sp) * hold * (c.v < 0 ? -1 : 1);
+    const w = c.steer * (hand ? tight : turnRate(sp)) * (hand ? 1 : hold) * (c.v < 0 ? -1 : 1);
     c.w += (w - c.w) * (1 - Math.exp(-h * (c.air ? 1.5 : 4 + 8 * c.bite)));
     c.course = wrapAngle(c.course - c.w * h);
 
@@ -274,6 +286,9 @@ export function createVehicle({ map, stats = {}, body = 'coupe', skill }) {
     if (!c.air && slope > VEHICLE.steep) { const f = 19 * Math.min(1, (slope - VEHICLE.steep) * 1.5) * h / slope; c.bx -= gx * f; c.bz -= gz * f; }
     const fade = Math.exp(-h * (c.air ? 0.3 : 4)); c.bx *= fade; c.bz *= fade;
 
+    // The speed limit holds for the whole motion: engine, slope and shoves together.
+    const all = Math.hypot(Math.sin(c.course) * c.v + c.bx, Math.cos(c.course) * c.v + c.bz);
+    if (all > MAX_SPEED) { const f = MAX_SPEED / all; c.v *= f; c.bx *= f; c.bz *= f; }
     const mx = Math.sin(c.course) * c.v + c.bx, mz = Math.cos(c.course) * c.v + c.bz;
     const x0 = c.x, z0 = c.z;
     c.x += mx * h; c.z += mz * h;

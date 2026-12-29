@@ -19,10 +19,10 @@ const K = [
 const KC = K.map((k) => ({ h: k[0], c: [k[1], k[2], k[3], k[4], k[5], k[7], k[8]].map(C), n: [k[6], k[9], k[10]] }));
 
 // cloud cover, haze (0..1), snow, rain, storm, light kept
-export const WEATHERS = { clear: [0.32, 0, 0, 0, 0, 1], cloudy: [0.62, 0.1, 0, 0, 0, 0.82], snow: [0.72, 0.42, 1, 0, 0, 0.72], rain: [0.85, 0.36, 0, 1, 0, 0.58], fog: [0.6, 0.85, 0, 0, 0, 0.75], storm: [0.96, 0.4, 0, 1, 1, 0.42] };
+export const WEATHERS = { clear: [0.32, 0, 0, 0, 0, 1], cloudy: [0.62, 0.1, 0, 0, 0, 0.82], snow: [0.72, 0.42, 1, 0, 0, 0.72], rain: [0.85, 0.36, 0, 1, 0, 0.58], fog: [0.92, 0.85, 0, 0, 0, 0.75], storm: [0.96, 0.4, 0, 1, 1, 0.42] };
 const DAY_MINUTES = 26;
 
-export function createEnv(quality) {
+export function createEnv() {
   const U = {
     uTop: { value: new THREE.Color() }, uMid: { value: new THREE.Color() }, uHor: { value: new THREE.Color() }, uFog: { value: new THREE.Color() }, uSunCol: { value: new THREE.Color() }, uSunDir: { value: new THREE.Vector3(0, 1, 0) },
     uGlow: { value: 0.5 }, uFlash: { value: 0 }, uTime: { value: 0 }, uFogNF: { value: new THREE.Vector2(500, 6500) }, uFogMax: { value: 0.85 },
@@ -61,7 +61,7 @@ export function createEnv(quality) {
     U.uTop.value.lerp(G, over * 0.75).multiplyScalar(lerp(1, 0.8, storm)); U.uMid.value.lerp(G, over * 0.8); U.uHor.value.lerp(G, over * 0.72); U.uFog.value.lerp(G, over * 0.75);
     U.uGlow.value = lerp(a.n[2], b.n[2], t) * (1 - over * 0.85); env.sunI = lerp(a.n[0], b.n[0], t) * lerp(1, 0.25, over) * keep; if (Math.min(Math.abs(h - 5.3), Math.abs(h - 19.5)) < 0.35) env.sunI *= Math.min(Math.abs(h - 5.3), Math.abs(h - 19.5)) / 0.35; // sun and moon swap in the dark
     env.hemi.I = lerp(a.n[1], b.n[1], t) * lerp(1, 1.12, over) * lerp(1, 0.8, storm);
-    U.uFogNF.value.set(lerp(420, 30, haze), lerp(6800, 260, Math.pow(haze, 0.5))); U.uFogMax.value = lerp(0.84, 0.97, haze); U.uWet.value = cur[3];
+    const thick = smooth(0.5, 0.85, haze); U.uFogNF.value.set(lerp(420, 30, haze) * lerp(1, 0.1, thick), lerp(6800, 1900, Math.pow(haze, 0.6)) * lerp(1, 0.14, thick)); // real fog closes in to about 300 m U.uFogMax.value = lerp(0.84, 0.97, haze); U.uWet.value = cur[3];
     sky.uCloud.value = cloud; sky.uStars.value = night * (1 - over); sky.uMoon.value = up ? 0 : 1; env.auroraMax = night * (1 - over); sky.uAurora.value = env.auroraMax * env.north;
     sky.uCLit.value.copy(U.uSunCol.value).lerp(white, 0.55).multiplyScalar(lerp(1, 0.22, night)).lerp(G, over * 0.6); sky.uCLit.value.multiplyScalar(lerp(1, 0.5, storm)); sky.uCSh.value.copy(U.uMid.value).lerp(U.uHor.value, 0.45).multiplyScalar(lerp(0.92, 0.6, night) * lerp(1, 0.55, storm));
   }
@@ -69,9 +69,9 @@ export function createEnv(quality) {
   return env;
 }
 
-export function createDome(env, quality) {
+export function createDome(env, L) {
   const mat = new THREE.ShaderMaterial({
-    side: THREE.BackSide, depthWrite: false, depthTest: false, defines: { OCT: quality === 'low' ? 3 : 5 }, uniforms: { ...env.U, ...env.sky },
+    side: THREE.BackSide, depthWrite: false, depthTest: false, defines: { OCT: L.octaves }, uniforms: { ...env.U, ...env.sky },
     vertexShader: 'varying vec3 vD; void main(){ vD = position; vec4 p = projectionMatrix * mat4(mat3(viewMatrix)) * vec4(position, 1.0); gl_Position = p.xyww; }',
     fragmentShader: /* glsl */`precision highp float; varying vec3 vD; uniform float uTime, uStars, uCloud, uAurora, uMoon; uniform vec3 uCLit, uCSh; ${SKY_GLSL}
       float h21(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
@@ -103,7 +103,7 @@ export function createDome(env, quality) {
 // range: instances shrink into the ground between 82% and 98% of it, so nothing pops. cutIn/cutOut: hidden nearer/farther than that, so two
 // detail levels of one thing swap at the same distance; centre: a merged mesh that carries each building's place in `ctr`. morph: terrain levels blend by distance.
 export function roamMaterial(U, o = {}) {
-  const { range = 0, cutIn = 0, cutOut = 0, centre = false, leafy = false, morph = false, road = false, ground = false, ...rest } = o, m = worldMaterial(U, { side: THREE.DoubleSide, ...rest }), base = m.onBeforeCompile, key = m.customProgramCacheKey();
+  const { range = 0, cutIn = 0, cutOut = 0, centre = false, leafy = false, sky = false, morph = false, road = false, ground = false, ...rest } = o, m = worldMaterial(U, { side: THREE.DoubleSide, ...rest }), base = m.onBeforeCompile, key = m.customProgramCacheKey();
   m.shadowSide = THREE.BackSide; // every surface is drawn from both sides: open undersides and strips never show as holes
   if (o.offset) { m.polygonOffset = true; m.polygonOffsetFactor = o.offset; m.polygonOffsetUnits = o.offset * 4; } if (o.flat) m.flatShading = true;
   m.onBeforeCompile = (sh, r) => {
@@ -132,6 +132,7 @@ export function roamMaterial(U, o = {}) {
     }
     if (ground) sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
         { float fd = length(vW - cameraPosition), nr = smoothstep(130.0, 20.0, fd), md = smoothstep(900.0, 160.0, fd); diffuseColor.rgb *= 1.0 + nr * (vnz(vW.xz * 1.9) - 0.5) * 0.17 + md * (vnz(vW.xz * 0.31) - 0.5) * 0.15; }`);
+    if (sky) { sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n if (dot(normal, (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz) < -0.15) normal = -normal;'); } // land is always lit from above, also a sliver seen from its back
     if (road) sh.fragmentShader = sh.fragmentShader.replace(/float amt = .*;/, 'float amt = (0.03 + 0.55 * uWet) * (0.12 + 0.88 * fr) * mix(0.35, 1.0, smoothstep(-0.25, 0.1, R.y));');
     // the player's headlights light whatever stands in their cone
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uHead, uHeadDir; uniform float uHeadI;').replace('vec3 vdir = normalize(vW - cameraPosition);', `vec3 vdir = normalize(vW - cameraPosition);
@@ -141,6 +142,6 @@ export function roamMaterial(U, o = {}) {
   if (globalThis.ROAM_GAPS) { // gap check (tests only): green = something solid, red = the inside of something right at the camera, magenta = sky
     const h = m.onBeforeCompile; m.onBeforeCompile = (sh, r) => { h(sh, r); sh.fragmentShader = sh.fragmentShader.replace(/}\s*$/, `gl_FragColor = gl_FrontFacing || length(vW - cameraPosition) > 14.0 ? vec4(0.0, 1.0, 0.0, 1.0) : vec4(1.0, 0.0, 0.0, 1.0); }`); };
   }
-  m.customProgramCacheKey = () => `${key}|v${range || cutIn || cutOut ? 1 : 0}${centre ? 1 : 0}${leafy ? 1 : 0}${morph ? 1 : 0}${road ? 1 : 0}${ground ? 1 : 0}${rest.steady ? 1 : 0}`;
+  m.customProgramCacheKey = () => `${key}|v${range || cutIn || cutOut ? 1 : 0}${centre ? 1 : 0}${leafy ? 1 : 0}${sky ? 1 : 0}${morph ? 1 : 0}${road ? 1 : 0}${ground ? 1 : 0}${rest.steady ? 1 : 0}`;
   return m;
 }

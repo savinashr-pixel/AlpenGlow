@@ -10,8 +10,8 @@ export const AI_LEVELS = {
   easy: { centre: 0.955, spread: 0.10, boss: 0.995, ease: 0.055, chase: 0.0, use: 0.72, nitro: 0.35, pads: 0.25, ramps: 0.2, cuts: 0 },
   normal: { centre: 0.992, spread: 0.09, boss: 1.02, ease: 0.035, chase: 0.025, use: 0.8, nitro: 0.65, pads: 0.4, ramps: 0.3, cuts: 0 },
   hard: { centre: 1.012, spread: 0.08, boss: 1.034, ease: 0.02, chase: 0.03, use: 0.87, nitro: 1, pads: 0.55, ramps: 0.4, cuts: 0.12 },
-  expert: { centre: 1.04, spread: 0.07, boss: 1.055, ease: 0.012, chase: 0.03, use: 0.9, nitro: 1.15, pads: 0.7, ramps: 0.5, cuts: 0.2 },
-  legend: { centre: 1.076, spread: 0.055, boss: 1.125, ease: 0.006, chase: 0.03, use: 0.96, nitro: 1.3, pads: 0.85, ramps: 0.6, cuts: 0.3 },
+  expert: { centre: 1.022, spread: 0.07, boss: 1.045, ease: 0.012, chase: 0.03, use: 0.9, nitro: 1.15, pads: 0.7, ramps: 0.5, cuts: 0.2 },
+  legend: { centre: 1.039, spread: 0.055, boss: 1.07, ease: 0.006, chase: 0.03, use: 0.96, nitro: 1.3, pads: 0.85, ramps: 0.6, cuts: 0.3 },
 };
 
 export function makeDriver(rng, rank, level) {

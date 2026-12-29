@@ -4,7 +4,7 @@ import { Geo, C, TAU, clamp } from './util.js';
 import { P } from './props.js';
 import { roamMaterial } from './roam-env.js';
 
-export function createArena({ map, U, scene, shadows }) {
+export function createArena({ map, U, scene, shadows, L: LV }) {
   const site = map.ROAM.sites.find((s) => s.type === 'football'), A = site.arena, L = A.length / 2, W = A.width / 2, K = A.corner, gw = A.goalW / 2, gd = A.goalDepth, own = [], keep = (o) => { own.push(o); return o; };
   const root = new THREE.Group(); root.name = 'arena'; root.position.set(site.x, A.y, site.z); root.rotation.y = site.heading; scene.add(root);
   const solid = keep(roamMaterial(U, { side: THREE.DoubleSide, name: 'arena' })), lit = keep(roamMaterial(U, { steady: true, side: THREE.DoubleSide, name: 'arena:lit' })), glass = keep(roamMaterial(U, { gloss: 0.6, transparent: true, opacity: 0.2, depthWrite: false, steady: true, side: THREE.DoubleSide, name: 'arena:glass' })), paint = keep(roamMaterial(U, { steady: true, transparent: true, opacity: 0.8, depthWrite: false, offset: -4, name: 'arena:lines' }));
@@ -46,7 +46,7 @@ export function createArena({ map, U, scene, shadows }) {
   return {
     root, get playing() { return !!game; }, setFootball(g) { const was = game; game = g; if (g && was !== g) { goals[0].material.color.set(g.teams[0].color); goals[1].material.color.set(g.teams[1].color); score = g.score[0] + g.score[1]; } },
     update(time, dt, cam) {
-      const d = Math.hypot(cam.x - site.x, cam.z - site.z); root.visible = d < 1500; stands.visible = d < 800; ball.visible = under.visible = !!game; land.visible = arrow.visible = false; if (!game) return; const b2 = game.ball, y0 = A.y, up = b2.y - b2.r - y0;
+      const d = Math.hypot(cam.x - site.x, cam.z - site.z); root.visible = d < LV.arena[0]; stands.visible = d < LV.arena[1]; ball.visible = under.visible = !!game; land.visible = arrow.visible = false; if (!game) return; const b2 = game.ball, y0 = A.y, up = b2.y - b2.r - y0;
       ball.position.set(b2.x, b2.y, b2.z); ball.quaternion.set(b2.qx || 0, b2.qy || 0, b2.qz || 0, b2.qw ?? 1); ball.scale.setScalar(b2.r); under.position.set(b2.x, y0 + 0.07, b2.z); under.scale.setScalar(b2.r * clamp(1.25 + up * 0.05, 1.25, 2)); under.material.uniforms.uA.value = 0.8;
       if (b2.landing && up > 1) { land.visible = true; land.position.set(b2.landing.x, y0 + 0.08, b2.landing.z); const k = b2.r * (1.1 + clamp(b2.landing.t || 0, 0, 2) * 0.5); land.scale.setScalar(k); land.material.uniforms.uA.value = 0.9; }
       arrow.visible = true; arrow.position.set(b2.x, b2.y + b2.r + 1.6 + Math.sin(time * 5) * 0.3, b2.z); arrow.rotation.y = time * 2; const n = game.score[0] + game.score[1]; if (n !== score) { score = n; flash = 1; } flash = Math.max(0, flash - dt * 0.6); for (const g of goals) g.scale.y = 1 + Math.sin(flash * 18) * flash * 0.04;

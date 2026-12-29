@@ -103,12 +103,12 @@ export const SPEC = {
       diffuser(k, 0.32, 0.46, 0.08); mirrors(k, 0.52, 0.94, { col: CHROME }); pipes(k, 0.34, 0.26); k.b.stripe(k.sh, -0.16, 0.16, 1.76, 0.8, k.second, { x2: -0.22, x3: 0.22 }); door(k, 0.44, -0.5, 0.32, 0.82); vent(k, 0.82, 0.58, 0.12, 0.05, { n: 2 }); k.b.flank(k.sh, 0.84, -0.8, 0.2, 0.27, CHROME);
     },
   },
-  van: { // a loaf of bread with a smile
+  van: { // the band bus: a tall glasshouse, upright lamps under a brow, a rising wave along the side
     body: { z: [2.12, -2.2], round: [0.5, 0.36], end: [0.72, 0.6], w: [[2.12, 0.94], [1.2, 1.0], [-1.3, 1.02], [-2.2, 0.95]], top: [[2.12, 0.96], [1.7, 1.06], [1.2, 1.12], [-1.6, 1.12], [-2.2, 1.1]], mid: 0.84, sill: 0.25, n: 3.4, fender: [0.03, 0.02], wheels: [1.4, -1.38, 0.38, 0.38, 0.27] },
-    cab: { f: 1.94, r: -2.16, rf: 1.1, rr: -1.96, h: 1.98, hr: 1.96, wb: 0.93, wt: 0.76, n: 4.6, a: 51, b: -49, cw: 7, pw: 4, mid: [30, -2, -30], crown: 0.09, bulge: 0.045, belt: 0.06 }, roof: 'second', twoTone: true, rim: 1, ex: [0.6, 0.26], br: [0.78, 0.86],
+    cab: { f: 1.94, r: -2.16, rf: 1.1, rr: -1.96, h: 1.98, hr: 1.96, wb: 0.93, wt: 0.76, n: 4.6, a: 51, b: -49, cw: 7, pw: 4, mid: [30, -2, -30], crown: 0.09, bulge: 0.045, belt: 0.06 }, roof: 'second', rim: 1, ex: [0.6, 0.26], br: [0.78, 0.86],
     draw(k) {
-      lampF(k, 0.62, 0.72, 0.15, 0.15, { n: 2, rim: CHROME }); mouth(k, 0.5, 0.52, 0.05, { n: 3 }); k.sh.rbox(0, 0.32, 2.06, 1.76, 0.15, 0.22, 0.07, CHROME); k.sh.rbox(0, 0.36, -2.18, 1.78, 0.15, 0.18, 0.07, CHROME); lampR(k, 0.76, 0.84, 0.06, 0.15, { n: 2.4 }); mirrors(k, 1.46, 1.2, { col: CHROME });
-      door(k, 1.0, 0.14, 0.34, 1.02); door(k, 0.08, -0.96, 0.34, 1.02); k.sh.rbox(0, 2.15, -0.5, 1.2, 0.16, 2.1, 0.075, k.paint); k.sh.tube([[0.66, 2.04, 0.76], [0.66, 2.2, 0.62], [0.66, 2.2, -1.6], [0.66, 2.04, -1.74]], 0.024, CHROME, { mirror: true }); pipes(k, 0.6, 0.26);
+      for (const x of [0.52, 0.72]) lampF(k, x, 0.74, 0.055, 0.13, { n: 4 }); k.b.patch(k.sh, 'front', 0, 0.93, 0.84, 0.03, k.second, { mirror: false, n: 9, seg: 30, off: 0.014 }); for (const y of [0.62, 0.71, 0.8]) k.b.patch(k.sh, 'front', 0, y, 0.34, 0.018, DARK, { mirror: false, n: 9, seg: 24, off: 0.012 }); k.sh.rbox(0, 0.32, 2.06, 1.76, 0.15, 0.22, 0.07, CHROME); k.sh.rbox(0, 0.36, -2.18, 1.78, 0.15, 0.18, 0.07, CHROME); lampR(k, 0.76, 0.84, 0.06, 0.15, { n: 2.4 }); mirrors(k, 1.46, 1.2, { col: CHROME });
+      k.b.flank(k.sh, 1.0, -0.95, [[1.0, 0.42], [0.2, 0.5], [-0.95, 0.72]], [[1.0, 0.5], [0.2, 0.66], [-0.95, 1.0]], k.second, { n: 18 }); door(k, 1.0, 0.14, 0.34, 1.02); door(k, 0.08, -0.96, 0.34, 1.02); k.sh.rbox(0, 2.15, -0.5, 1.2, 0.16, 2.1, 0.075, k.paint); k.sh.tube([[0.66, 2.04, 0.76], [0.66, 2.2, 0.62], [0.66, 2.2, -1.6], [0.66, 2.04, -1.74]], 0.024, CHROME, { mirror: true }); pipes(k, 0.6, 0.26);
     },
   },
   cab: { // the Valmora taxi: a round, friendly hire car with a lamp on top

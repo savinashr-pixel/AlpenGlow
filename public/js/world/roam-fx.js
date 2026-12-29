@@ -4,8 +4,8 @@ import { Geo, C, clamp, lerp } from './util.js';
 
 const DUST = { dirt: '#b89468', sand: '#ecd3a0', grass: '#b7b07c', snow: '#ffffff', ice: '#dff4ff', rock: '#a39c98', asphalt: '#e4e4ea', water: '#d8f2ff' };
 
-export function createFx({ scene, U, quality }) {
-  const own = [], keep = (o) => { own.push(o); return o; }, dens = quality === 'low' ? 0.35 : quality === 'medium' ? 0.7 : 1, shared = { uPx: { value: 700 } }, tmp = new THREE.Color();
+export function createFx({ scene, U, L }) {
+  const own = [], keep = (o) => { own.push(o); return o; }, dens = L.density, shared = { uPx: { value: 700 } }, tmp = new THREE.Color();
   // ---- three boxes of particles that wrap round the camera on the GPU: snow, rain, and motes for clear air
   const box = (n, rain, B, size, vel, hex) => {
     n = Math.round(n * dens); const k = rain ? 2 : 1, g = keep(new THREE.BufferGeometry()), p = new Float32Array(n * 3 * k), e = new Float32Array(n * k), uA = { value: 0 };
@@ -24,7 +24,7 @@ export function createFx({ scene, U, quality }) {
   const snow = box(1700, false, 46, 0.11, [-3.2, -3.2, 1.5], '#ffffff'), rain = box(1500, true, 34, 0, [-4, -27, 2], '#d5e2f4'), motes = box(130, false, 46, 0.055, [0.8, 0.12, 0.5], '#fff6da');
 
   // ---- pooled puffs and sparks
-  const N = quality === 'low' ? 140 : 340, pos = new Float32Array(N * 3), dat = new Float32Array(N * 4), col = new Float32Array(N * 3), life = new Float32Array(N), max = new Float32Array(N).fill(1), vel = new Float32Array(N * 3), grow = new Float32Array(N), grav = new Float32Array(N); let head = 0;
+  const N = L.puffs, pos = new Float32Array(N * 3), dat = new Float32Array(N * 4), col = new Float32Array(N * 3), life = new Float32Array(N), max = new Float32Array(N).fill(1), vel = new Float32Array(N * 3), grow = new Float32Array(N), grav = new Float32Array(N); let head = 0;
   const pg = keep(new THREE.BufferGeometry()); for (const [k, a, s] of [['position', pos, 3], ['dat', dat, 4], ['col', col, 3]]) { const b = new THREE.BufferAttribute(a, s); b.setUsage(THREE.DynamicDrawUsage); pg.setAttribute(k, b); }
   const pm = keep(new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { ...shared, uNight: U.uNight },
     vertexShader: 'attribute vec4 dat; attribute vec3 col; uniform float uPx; varying vec4 vD; varying vec3 vC; void main(){ vD = dat; vC = col; vec4 q = viewMatrix * vec4(position,1.0); gl_Position = projectionMatrix * q; gl_PointSize = dat.y > 0.0 ? min(uPx * dat.x / max(-q.z, 0.3), 260.0) : 0.0; vD.y *= smoothstep(1.0, 3.5, -q.z); }',
@@ -57,8 +57,9 @@ export function createFx({ scene, U, quality }) {
     car(c, dt, w) { // dust, spray and tyre smoke behind one car
       if (c.airborne || dt <= 0) return; const v = Math.abs(c.speed), a = Math.abs(c.drift || 0), k = tmp.set(DUST[c.surface] || DUST.asphalt), loose = c.surface && c.surface !== 'asphalt';
       if (a > 0.3 && v > 12 && Math.random() < a * dt * 46) behind(c, 1.5, 0.25, 1.3, 0.8, 3.2, loose ? 0.42 : 0.32, 0.8, k, 0);
+      if (c.handbrake && v > 5) for (let n = 0; n < 2; n++) if (Math.random() < clamp(v / 22, 0.35, 1) * dt * 55) behind(c, 1.45, 0.12, 1.1, 0.7, 3.6, loose ? 0.45 : 0.4, 0.95, k, 0); // locked rear wheels
       if (loose && v > 6 && Math.random() < clamp(v / 40) * dt * 46) behind(c, 1.6, 0.3, 2.1, 0.8, 3.4, c.surface === 'grass' ? 0.2 : 0.4, 0.8, k, 2);
-      if (w[3] > 0.4 && Math.random() < clamp((v - 20) / 45) * dt * 34) behind(c, 2.4, 0.4, 1.7, 0.5, 2.6, 0.17, 0.5, tmp.set('#cfdcf0'), 3);
+      if (w[3] > 0.4 && Math.random() < clamp((v - 16) / 38) * dt * 34) behind(c, 2.4, 0.4, 1.7, 0.5, 2.6, 0.17, 0.5, tmp.set('#cfdcf0'), 3);
     },
     burst(p, n, hex, speed = 6, size = 0.16) { const c = new THREE.Color(hex); for (let i = 0; i < n; i++) { const a = Math.random() * 6.283, v = speed * (0.4 + Math.random() * 0.6); spawn(p.x, p.y + 0.8, p.z, Math.cos(a) * v, 2 + Math.random() * speed * 0.8, Math.sin(a) * v, size, 0, 1, 0.45 + Math.random() * 0.3, c, 1, 14); } },
     update(dt, camera, w, fast, shelter) {

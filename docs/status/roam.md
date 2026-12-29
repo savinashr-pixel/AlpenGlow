@@ -46,15 +46,20 @@ The force is the Valmora Road Wardens; the runaways are the Magpies (they borrow
 Starting from the map is fine too: the player is taken to the nearest site of that side (or stays where they are when there is none).
 prompt: {id:'pursuit:cop'|'pursuit:robber', type:'pursuit', title, text, side}. Marker type 'pursuit' (site), 'suspect' (a Magpie; `seen` false = last known position), 'warden' (a police car the player can see), 'hidearea' {x,z,r} (where the police search).
 
+(The frontend's proposal is what is built.)
 state.pursuit = null | {
-  phase:'countdown'|'running'|'done', side, difficulty, countdown, timeLeft, timeTotal, total, caught,
-  me: {nerve 0..1 (robber only; 0 = caught), boxed 0..1 (being boxed in), status:'clear'|'seen'|'hunted'|'hidden', hidden (seconds out of sight), lost (seconds until they give up the search)},
-  cars: [{id, name, role:'cop'|'robber', isPlayer, mode:'patrol'|'chase'|'cutoff'|'search'|'flee'|'cruise'|'caught', nerve 0..1, seen, siren:bool, lights:bool, x, z, ...traffic fields}],
-  search: null | {x, z, r}, bonus (points for hiding and close calls), score, summary: null | {won, side, caught, total, timeLeft, escaped, stars, score, title, line, lines} }
-AI cars are in roam.state.traffic with kind 'pursuit', role, `police:true` for Wardens (livery and light bar), siren/lights flags. The player's own car on side cop: draw the Warden livery (state.pursuit.side === 'cop').
-events: {type:'pursuit', what:'spotted'|'lost'|'hint'|'caught'|'contact'|'boxed'|'giveup', id?, name?}; sounds: 'siren', 'caught', 'spotted', 'hidden', plus the known ones.
-Result: {type:'pursuit', id:'pursuit', score, stars:0..3, details:{side, caught, total, timeLeft, escaped, difficulty}}. Side robber: total 1, caught 0|1, escaped = true when free at the end.
+  phase:'countdown'|'running'|'done', countdown, timeLeft, timeTotal, side, difficulty, caught, total, siteId, force:{name,short,color}, crew:{name,short,color},
+  units:[{id,name,role,isPlayer,x,z,heading,state:'free'|'chased'|'hiding'|'boxed'|'caught',worn 0..1,boxed 0..1,seen, mode:'chase'|'cutoff'|'search'|'flee'|'cruise'|'caught', police, siren, lights}],
+  targetId, worn 0..1, boxed 0..1, sight 0..1, status:'seen'|'hunted'|'hidden'|'clear', hidden, lastSeen:{x,z}, search:{x,z,r}|null, hideouts, bonus, score,
+  summary: null | {won, side, caught, total, timeLeft, escaped, stars, score, title, line, lines} }
+Traffic kinds 'police' | 'robber'. Prompt types 'police' | 'hideout' (id = site id). Markers: 'warden', 'suspect' {seen,worn}, 'hidearea' {r}.
+events {type:'pursuit', kind:'spotted'|'hidden'|'hint'|'bump'|'boxed'|'caught', unitId, name}. Sounds: siren, spotted, hidden, caught.
+Result {type:'pursuit', id:<site id>, score 0..3600, stars, details:{side, caught, total, timeLeft, duration, escaped, difficulty}}; side robber: total = number of Wardens.
 
-## Progress
-- done: traffic (junction reach, right of way, per-visit state), navigation (no silly turn-rounds), sites.js (traps, drift zones, jumps, rolls, finds, discoveries, secrets), streetrace.js (12 races, 6 levels), taxi.js (tuned), index.js
-- in progress: football.js. Next: tests/roam.test.js, jump targets once ramps work, drift targets.
+## VERSION 3.3, speed limit (29 Dec evening): READY, waiting for the joint installation by physics
+Files: scratchpad/roam/v33-ready (public/js/roam + tests/roam.test.js, 27 of 27 against physics/v33). The live folder still has the 3.2 version.
+- Everything reads car stats; computer cars are capped at MAX_SPEED, the 1.18 catch-up speed too. Fastest seen: AI 266 km/h, player 294 km/h (best car, fully upgraded, endless nitro).
+- Results carry `rules: 2`; a best from before the limit is not compared with, stars stay.
+- Targets reset: speed traps (3 stars 175-215 km/h), jumps (plain ramp 18/29/39 m, roll 14/26/36 m). Drift targets and taxi rules unchanged: they still fit.
+- Football: drivers steer better, never bump the ball home, kick-off is a drop ball. Own goals: 39 of 551 goals (7%: 1v1 4%, 2v2 19%, 3v3 8%). Before: 50 own goals to 210 points scored, so about a quarter or more; both earlier figures (1 in 5, 1 in 10) were too low.
+Known gaps: checked by scripts only; race rivals can overlap for a moment on hard and above; jr-mesa needs a straight run-up of about 30 m.

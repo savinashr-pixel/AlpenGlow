@@ -7,7 +7,7 @@ import { createStreetRace, racePlan } from './streetrace.js';
 import { createTaxi } from './taxi.js';
 import { createFootball } from './football.js';
 import { createPursuit } from './pursuit.js';
-import { CARS } from '../../../shared/catalog.js';
+import { CARS, RULES } from '../../../shared/catalog.js';
 import { hash } from './util.js';
 
 const RESULT_GAP = 1.2;                                                     // seconds between small result cards
@@ -32,6 +32,7 @@ export function createActivities({ map, roam, profile, seed = 1, difficulty = 'n
   const emit = {
     event: (e) => state.events.push(e), message: (text, kind = 'info') => state.events.push({ type: 'message', text, kind }), sound: (name) => state.events.push({ type: 'sound', name }),
     result(result, title, lines, markerType) {
+      result.rules = RULES;                                                 // driven under the speed limit
       result.resultId = `${result.type}-${(hash(`${seed}:${ROAM.id}`) + Math.floor(state.time * 1000)).toString(36)}-${++serial}-${nonce}`;
       const e = { type: 'result', result, title, lines, ...(markerType ? { markerType } : {}) };
       if (result.type === 'discover' || result.type === 'collectible') small.push(e); else state.events.push(e);
@@ -100,7 +101,7 @@ export function createActivities({ map, roam, profile, seed = 1, difficulty = 'n
     const put = (id, type, title, text, stars) => { prompt.id = id; prompt.type = type; prompt.title = title; prompt.text = text; prompt.stars = stars; state.prompts.push(prompt); };
     const within = (o, r) => Math.abs(o.x - P.pos.x) < r && Math.abs(o.z - P.pos.z) < r;
     if (pitch && (within(pitch.gate || pitch, 26))) return put('football', 'football', pitch.name, 'Car football, 1v1 to 3v3', sites.stars.get(pitch.id) || 0);
-    for (const s of ROAM.sites) if (s.type === 'pursuit' && within(s, 24)) return put(s.id, s.side === 'cop' ? 'police' : 'hideout', s.name, s.side === 'cop' ? 'Cops and Robbers: chase the Magpies' : 'Cops and Robbers: outrun the Wardens', sites.stars.get(s.id) || 0);
+    for (const s of ROAM.sites) if (s.type === 'pursuit' && within(s, 24)) return put(s.id, s.side === 'cop' ? 'police' : 'hideout', s.name, s.side === 'cop' ? 'Cops and Robbers: chase the Magpies' : 'Cops and Robbers: outrun the Wardens', sites.stars.get(`pursuit-${s.side}`) || sites.stars.get(s.id) || 0);
     for (const s of ROAM.sites) if (s.type === 'race' && within(s, 24)) { const p = planFor(s); if (p) return put(s.id, 'race', s.name, `${s.format === 'circuit' ? (p.laps > 1 ? `Circuit, ${p.laps} laps` : 'Circuit') : 'Sprint'}, ${(p.finish / 1000).toFixed(1)} km, 5 rivals`, sites.stars.get(s.id) || 0); }
     if (Math.abs(P.speed) < 4) for (const s of ROAM.taxiStops) if (within(s, 12)) return put('taxi', 'taxi', 'Marmot Cabs', `Start a shift at ${s.name}`);
   }

@@ -6,7 +6,7 @@ export function createSky(def, th, U, quality) {
   const cl = th.clouds;
   const mat = new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, depthTest: false, fog: false,
-    defines: { CLOUDS: cl.amount > 0 ? 1 : 0, STARS: th.stars ? 1 : 0, AURORA: th.aurora ? 1 : 0, MOON: th.moon ? 1 : 0, OCT: quality === 'low' ? 3 : 5 },
+    defines: { CLOUDS: cl.amount > 0 ? 1 : 0, STARS: th.stars ? 1 : 0, AURORA: th.aurora ? 1 : 0, MOON: th.moon ? 1 : 0, OCT: quality === 'phone' ? 2 : quality === 'low' ? 3 : 5 },
     uniforms: { ...U, uCloud: { value: new THREE.Vector2(cl.amount, cl.scale) }, uCLit: { value: C(cl.lit).clone() }, uCSh: { value: C(cl.shade).clone() }, uAur: { value: C(def.palette.accent).clone() }, uStars: { value: th.stars || 0 } },
     vertexShader: 'varying vec3 vD; void main(){ vD = position; vec4 p = projectionMatrix * mat4(mat3(viewMatrix)) * vec4(position, 1.0); gl_Position = p.xyww; }',
     fragmentShader: /* glsl */`
@@ -54,6 +54,7 @@ export function createSky(def, th, U, quality) {
   });
   const mesh = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 4), mat);
   mesh.name = 'sky'; mesh.frustumCulled = false; mesh.renderOrder = -100;
+  if (quality === 'phone') { mat.depthTest = true; mesh.renderOrder = 1; } // drawn after the land, so its clouds are only worked out where sky shows
   return mesh;
 }
 

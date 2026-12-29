@@ -31,8 +31,8 @@ function fuelGeo() { const g = new Geo(1); g.box(0, 0.5, 0, 1.1, 1.35, 0.55, '#e
 function nitroGeo() { const g = new Geo(1); g.cyl(0, 0.45, 0, 0.36, 0.36, 1.15, 8, '#2e9bff', { glow: 0.7 }); g.cyl(0, 1.6, 0, 0.36, 0.14, 0.26, 8, '#8fe2ff', { glow: 0.9 }); g.cyl(0, 1.86, 0, 0.16, 0.16, 0.18, 8, '#ffffff', { glow: 0.7 }); g.cyl(0, 0.85, 0, 0.375, 0.375, 0.3, 8, '#ffffff', { glow: 1, cap: false }); return g; }
 
 export function createEffects({ scene, track, U, th, quality, mats }) {
-  const def = track.def, own = [], keep = (o) => { own.push(o); return o; }, dens = quality === 'low' ? 0.35 : quality === 'medium' ? 0.7 : 1;
-  const shared = { uPx: { value: 700 }, uShelter: { value: 1 } }, tmpC = new THREE.Color();
+  const def = track.def, own = [], keep = (o) => { own.push(o); return o; }, dens = quality === 'phone' ? 0.2 : quality === 'low' ? 0.35 : quality === 'medium' ? 0.7 : 1;
+  const shared = { uPx: { value: 700 }, uShelter: { value: 1 }, uNear: { value: 0 } }, tmpC = new THREE.Color();
 
   // ---- weather: a box of particles that wraps around the camera, entirely on the GPU
   const w = WEATHER[def.theme];
@@ -42,12 +42,12 @@ export function createEffects({ scene, track, U, th, quality, mats }) {
     g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('end', new THREE.BufferAttribute(e, 1));
     const m = keep(new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, uniforms: { ...U, ...shared, uVel: { value: new THREE.Vector3(...w.vel) }, uCol: { value: C(w.col).clone() }, uA: { value: w.a } },
-      vertexShader: `attribute float end; uniform float uTime, uPx; uniform vec3 uVel; varying float vA, vR;
+      vertexShader: `attribute float end; uniform float uTime, uPx, uNear; uniform vec3 uVel; varying float vA, vR;
         void main(){ vec3 p = position + uVel * uTime${rain ? '' : ' + vec3(sin(uTime * 0.9 + position.y * 3.0), 0.0, cos(uTime * 0.7 + position.x * 2.0)) * 0.7'};
           p = mod(p - cameraPosition, ${B.toFixed(1)}) - ${(B / 2).toFixed(1)} + cameraPosition; vR = fract(position.x * 7.3);
           ${rain ? `p -= normalize(uVel) * end * ${w.len.toFixed(2)};` : ''}
           vec4 q = viewMatrix * vec4(p, 1.0); gl_Position = projectionMatrix * q; float d = -q.z;
-          vA = smoothstep(${(B / 2).toFixed(1)}, ${(B / 4).toFixed(1)}, length(q.xyz)) * smoothstep(0.6, 2.4, d) * (1.0 - end * 0.9);
+          vA = smoothstep(${(B / 2).toFixed(1)}, ${(B / 4).toFixed(1)}, length(q.xyz)) * smoothstep(0.6 + uNear * 0.9, 2.4 + uNear, d) * (1.0 - end * 0.9);
           ${rain ? '' : `gl_PointSize = min(uPx * ${w.size.toFixed(3)} * (0.6 + vR) * 2.0 / max(d, 0.1), 26.0);`} }`,
       fragmentShader: `uniform vec3 uCol; uniform float uA, uShelter; varying float vA, vR;
         void main(){ float a = vA * uA * uShelter; vec3 c = uCol; ${rain ? '' : 'a *= smoothstep(0.5, 0.28, length(gl_PointCoord - 0.5));'} ${w.ash ? 'c = vR > 0.3 ? vec3(0.09, 0.07, 0.08) : c * 1.6;' : ''}
@@ -59,7 +59,7 @@ export function createEffects({ scene, track, U, th, quality, mats }) {
   }
 
   // ---- pooled puffs and sparks
-  const N = quality === 'low' ? 140 : 320, pos = new Float32Array(N * 3), dat = new Float32Array(N * 4), col = new Float32Array(N * 3), life = new Float32Array(N), max = new Float32Array(N).fill(1), vel = new Float32Array(N * 3), grow = new Float32Array(N), grav = new Float32Array(N); let head = 0;
+  const N = quality === 'phone' ? 70 : quality === 'low' ? 140 : 320, pos = new Float32Array(N * 3), dat = new Float32Array(N * 4), col = new Float32Array(N * 3), life = new Float32Array(N), max = new Float32Array(N).fill(1), vel = new Float32Array(N * 3), grow = new Float32Array(N), grav = new Float32Array(N); let head = 0;
   const pg = keep(new THREE.BufferGeometry()); for (const [k, a, s] of [['position', pos, 3], ['dat', dat, 4], ['col', col, 3]]) { const b = new THREE.BufferAttribute(a, s); b.setUsage(THREE.DynamicDrawUsage); pg.setAttribute(k, b); }
   const pm = keep(new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, uniforms: shared,
@@ -127,7 +127,7 @@ export function createEffects({ scene, track, U, th, quality, mats }) {
         vel[j + 1] -= grav[i] * dt; pos[j] += vel[j] * dt; pos[j + 1] += vel[j + 1] * dt; pos[j + 2] += vel[j + 2] * dt; vel[j] *= dr; vel[j + 2] *= dr; dat[q] += grow[i] * dt; dat[q + 1] = dat[q + 3] * (dat[q + 2] ? t : t * (2 - t));
       }
       pg.attributes.position.needsUpdate = pg.attributes.dat.needsUpdate = pg.attributes.col.needsUpdate = true;
-      uAmt.value += (speedAmt - uAmt.value) * Math.min(1, dt * 5); lines.visible = uAmt.value > 0.03;
+      uAmt.value += (speedAmt - uAmt.value) * Math.min(1, dt * 5); lines.visible = uAmt.value > 0.03 && quality !== 'phone'; // a full-screen blend costs a phone too much
       Q.setFromAxisAngle(Y, time * 2.6); const act = state.pickups;
       for (let i = 0; i < pk.length; i++) { const p = pk[i], on = !act || !act[p.i] || act[p.i].active !== false; p.vis += ((on ? 1 : 0) - p.vis) * Math.min(1, dt * 14); p.im.setMatrixAt(p.j, M.compose(Vp.set(p.x, p.y + Math.sin(time * 2.2 + p.i) * 0.12, p.z), Q, Vs.setScalar(p.vis < 0.02 ? 0 : p.s * p.vis))); }
       for (let i = 0; i < kinds.length; i++) kinds[i].instanceMatrix.needsUpdate = true;
@@ -137,7 +137,7 @@ export function createEffects({ scene, track, U, th, quality, mats }) {
         flashT = Math.max(0, flashT - dt); U.uFlash.value = Math.pow(flashT / 0.6, 2) * 0.4; bolt.visible = flashT > 0.38;
       }
     },
-    resize(w2, h) { uAsp.value = w2 / h; }, setPx(v) { shared.uPx.value = v; },
+    resize(w2, h) { uAsp.value = w2 / h; }, setPx(v) { shared.uPx.value = v; }, setNear(v) { shared.uNear.value = v; }, // in the cockpit no rain or snow falls inside the car
     dispose() { for (const o of own) o.dispose(); for (const k of kinds) k.dispose(); },
   };
 }

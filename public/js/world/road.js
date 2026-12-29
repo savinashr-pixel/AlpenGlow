@@ -274,8 +274,8 @@ export function buildRoad(track, ground, th, mats) {
   // ---- chevron boards on the outside of corners
   let last = -99;
   for (let i = 0; i < n; i += 3) {
-    const s = S[i], k = s.curvature; if (Math.abs(k) < 0.0068 || F(i) || i - last < 13) continue; last = i;
-    const sd = k > 0 ? -1 : 1, dir = -sd, q = W(i, sd * (hw + 8.2)), ry = yawAt(i), w = 1.5; // right turn: the outside is on the left
+    const s = S[i], k = s.curvature; if (Math.abs(k) < 0.0068 || F(i) || i - last < 13) continue;
+    const sd = k > 0 ? -1 : 1, dir = -sd, q = W(i, sd * (hw + 8.2)), ry = yawAt(i), w = 1.5; if (cutHere(q[0], q[2], 3)) continue; last = i; // right turn: the outside is on the left
     bar.bar([q[0], q[1] - 1, q[2]], [q[0], q[1] + 1, q[2]], 0.2, '#5a5668'); bar.box(q[0], q[1] + 0.9, q[2], w * 2, 2, 0.2, p.accent, { ry, glow: 0.35, bottom: true });
     const P = (x, y) => [q[0] + s.right.x * x - s.tangent.x * 0.14, q[1] + 0.9 + y, q[2] + s.right.z * x - s.tangent.z * 0.14];
     for (const o of [-0.55, 0.35]) {

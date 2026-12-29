@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { Geo, C, SKY_GLSL, worldMaterial } from './util.js';
 import { createCarMesh } from './cars.js';
 
-export function createGarage({ renderer }) {
+export function createGarage({ renderer, quality = 'high' }) {
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(32, 1.6, 0.1, 400), own = [];
   const U = {
     uTop: { value: C('#241f5e').clone() }, uMid: { value: C('#b9548f').clone() }, uHor: { value: C('#ffb27a').clone() }, uFog: { value: C('#f09a86').clone() }, uSunCol: { value: C('#ffb884').clone() },
@@ -23,7 +23,7 @@ export function createGarage({ renderer }) {
   for (let i = 0; i < 40; i++) { const a = (i / 40) * Math.PI * 2, b = ((i + 1) / 40) * Math.PI * 2, P = (t, r, y) => [Math.cos(t) * r, y, Math.sin(t) * r]; g.quad(P(a, 13, -0.1), P(b, 13, -0.1), P(b, 112, -4), P(a, 112, -4), i % 2 ? '#4a3a72' : '#533f7a'); }
   const matD = worldMaterial(U, { side: THREE.DoubleSide }); own.push(matD);
   const env = new THREE.Mesh(g.build(), matD), floor = new THREE.Mesh(fl.build(), floorMat); floor.receiveShadow = true; scene.add(env, floor); own.push(env.geometry, floor.geometry);
-  const key = new THREE.DirectionalLight('#ffe2cc', 2.6); key.position.set(4, 7, 6); key.castShadow = true; key.shadow.mapSize.set(1024, 1024); Object.assign(key.shadow.camera, { left: -4, right: 4, top: 4, bottom: -4, near: 1, far: 20 }); key.shadow.bias = -0.002; key.shadow.normalBias = 0.03;
+  const key = new THREE.DirectionalLight('#ffe2cc', 2.6); key.position.set(4, 7, 6); key.castShadow = quality !== 'phone'; key.shadow.mapSize.set(1024, 1024); Object.assign(key.shadow.camera, { left: -4, right: 4, top: 4, bottom: -4, near: 1, far: 20 }); key.shadow.bias = -0.002; key.shadow.normalBias = 0.03;
   const rim = new THREE.DirectionalLight('#ff8f9a', 2.4); rim.position.set(-6, 4, -7); scene.add(key, rim, new THREE.HemisphereLight('#c0b4ff', '#6a4a70', 1.5));
   let car = null, spin = 0, t = 0;
   const table = new THREE.Group(); scene.add(table);
@@ -32,7 +32,7 @@ export function createGarage({ renderer }) {
     setCar(body, color) { if (car) { table.remove(car); car.userData.dispose(); } car = createCarMesh(body, color, U); table.add(car); car.userData.set({ steer: 0.55 }); t = 0; },
     update(dt) { spin += dt * 0.35; t = Math.min(1, t + dt * 2.4); table.rotation.y = 0.7 + spin; const e = 1 - Math.pow(1 - t, 3); table.position.y = (1 - e) * 0.5; table.scale.setScalar(0.9 + 0.1 * e); U.uTime.value += dt;
       camera.position.set(Math.sin(0.35 + Math.sin(U.uTime.value * 0.15) * 0.12) * 8.3, 2.15, Math.cos(0.35 + Math.sin(U.uTime.value * 0.15) * 0.12) * 8.3); camera.lookAt(0, 0.62, 0); },
-    render() { renderer.setRenderTarget(null); renderer.toneMapping = THREE.NoToneMapping; renderer.autoClear = true; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.render(scene, camera); },
+    render() { renderer.setRenderTarget(null); renderer.toneMapping = THREE.NoToneMapping; renderer.autoClear = true; renderer.shadowMap.enabled = quality !== 'phone'; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.render(scene, camera); },
     // the menu covers the left 40% and the bottom, so the picture is shifted right and up
     resize(w, h) { camera.aspect = w / h; camera.fov = w / h < 1.2 ? 46 : 32; camera.setViewOffset(w, h, -w * 0.17, h * 0.05, w, h); camera.updateProjectionMatrix(); },
     dispose() { if (car) car.userData.dispose(); for (const o of own) o.dispose(); key.shadow.map?.dispose(); key.dispose(); scene.clear(); },

@@ -5,9 +5,9 @@
 import { spawn } from 'node:child_process';
 import { ROOT } from './harness.mjs';
 
-const TOGETHER = ['screens', 'tracks', 'water', 'modes', 'saves', 'offline', 'pause', 'options', 'resize', 'content', 'v1saves', 'career', 'specials', 'lookalikes', 'hover', 'earned', 'roam', 'seethrough', 'activities', 'taxi', 'football', 'pursuit', 'roamui'];
+const TOGETHER = ['screens', 'tracks', 'water', 'modes', 'saves', 'offline', 'pause', 'options', 'resize', 'content', 'v1saves', 'career', 'specials', 'lookalikes', 'hover', 'third', 'earned', 'roam', 'seethrough', 'activities', 'taxi', 'football', 'pursuit', 'roamui'];
 const ALONE = ['memory', 'roammemory', 'fps', 'roamfps'];
-const PORTS = [5185, 5190];
+const PORTS = [5185, 5190].slice(0, Number(process.env.E2E_BROWSERS) || 2);   // E2E_BROWSERS=1 on a busy machine
 const asked = process.argv.slice(2);
 const unknown = asked.filter((a) => !TOGETHER.includes(a) && !ALONE.includes(a));
 if (unknown.length) { console.error(`unknown suite: ${unknown}`); process.exit(2); }

@@ -247,7 +247,7 @@ const areas = {
           const skip = /^(car|wheel|brake|flame|ghost|shadow|pickup|sky|fx|mirror)/i;
           world.scene.traverse((o) => { if (o.isMesh && o.visible && !skip.test(named(o))) targets.push(o); });
           // Ramps and pads belong on the road, but only where the map says so (with their posts and lamps, up to 3 m around).
-          const planned = (n, s, d) => (/^ramp/.test(n) ? tr.ramps : tr.pads).some((o) => { const x = (((s - o.s) % tr.length) + tr.length) % tr.length; return (x < o.length + 3 || x > tr.length - (/marks/.test(n) ? 40 : 3)) && Math.abs(d - o.d) < o.width / 2 + 3; });
+          const planned = (n, s, d) => (/^ramp/.test(n) ? tr.ramps : tr.pads).some((o) => { const x = (((s - o.s) % tr.length) + tr.length) % tr.length; return (x < o.length + (/marks/.test(n) && o.twist ? 30 : 3) || x > tr.length - (/marks/.test(n) ? 40 : 3)) && Math.abs(d - o.d) < o.width / 2 + 3; });
           const add = (k, s) => hits.set(k, [...(hits.get(k) ?? []), Math.round(s)]);
           let n = 0;
           for (let s = 0; s < tr.length; s += 12) for (const f of [-0.45, 0, 0.45]) {
@@ -485,8 +485,8 @@ const areas = {
     });
     await R.check('pause', 'C steps through the cameras', async () => {
       const seen = new Set();
-      for (let i = 0; i < 4; i++) { seen.add(await page.evaluate(() => __game.app.settings.camera)); await sleep(700); await shot(page, `camera-${[...seen].at(-1)}`); await page.keyboard.press('c'); await sleep(100); }
-      assert(seen.size === 4, `saw ${[...seen]}`);
+      for (let i = 0; i < 5; i++) { seen.add(await page.evaluate(() => __game.app.settings.camera)); await sleep(700); await shot(page, `camera-${[...seen].at(-1)}`); await page.keyboard.press('c'); await sleep(100); }
+      assert(seen.size === 5 && seen.has('cockpit'), `saw ${[...seen]}`);
     });
     await R.check('pause', 'no console errors', () => noProblems(s));
     await s.close();

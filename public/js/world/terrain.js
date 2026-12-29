@@ -132,7 +132,8 @@ export class Ground {
   cutDist(x, z) { let m = 1e9; for (const { w, pts } of this.cuts) for (let i = 0; i < pts.length; i += 2) { const p = pts[i].pos, d = (p.x - x) ** 2 + (p.z - z) ** 2; if (d < m) { m = d; this.cutY = p.y; this.cutW = w; } } return Math.sqrt(m); }
   nearest(x, z) { return this.near[this.cell(x, z)]; }
 
-  buildMesh(mat) {
+  // tiles > 0 cuts the mesh into squares of that many cells, so a phone only draws those in view
+  buildMesh(mat, tiles = 0) {
     const { nx, nz, h, x0, z0, th, def, seed } = this, p = def.palette, W = th.water;
     const nT = (nx - 1) * (nz - 1) * 2, pos = new Float32Array(nT * 9), nor = new Float32Array(nT * 9), col = new Float32Array(nT * 9), glow = new Float32Array(nT * 3);
     const g0 = C(p.ground), g1 = C(p.groundAlt), rk = C(th.rock), rk2 = rk.clone().multiplyScalar(0.72), sn = C(th.snowCol || '#ffffff');
@@ -160,6 +161,11 @@ export class Ground {
       const k = b * nx + a, X = x0 + a * CELL, Z = z0 + b * CELL, X1 = X + CELL, Z1 = Z + CELL, A = h[k], B = h[k + 1], E = h[k + nx], D = h[k + nx + 1];
       if ((a + b) % 2) { tri(X, A, Z, X, E, Z1, X1, B, Z, k, k + nx, k + 1); tri(X1, B, Z, X, E, Z1, X1, D, Z1, k + 1, k + nx, k + nx + 1); }
       else { tri(X, A, Z, X1, D, Z1, X1, B, Z, k, k + nx + 1, k + 1); tri(X, A, Z, X, E, Z1, X1, D, Z1, k, k + nx, k + nx + 1); }
+    }
+    if (tiles) {
+      const group = new THREE.Group(), cells = new Map(); group.name = 'terrain'; for (let i = 0, b = 0; b < nz - 1; b++) for (let a = 0; a < nx - 1; a++, i += 2) { const k = Math.floor(a / tiles) + Math.floor(b / tiles) * 1000; (cells.get(k) || cells.set(k, []).get(k)).push(i, i + 1); }
+      for (const L of cells.values()) { const g = new THREE.BufferGeometry(); for (const [n, src, sz] of [['position', pos, 9], ['normal', nor, 9], ['color', col, 9], ['glow', glow, 3]]) { const out = new Float32Array(L.length * sz); L.forEach((t, j) => out.set(src.subarray(t * sz, t * sz + sz), j * sz)); g.setAttribute(n, new THREE.BufferAttribute(out, sz / 3)); } g.computeBoundingSphere(); const m = new THREE.Mesh(g, mat); m.name = 'terrain'; m.matrixAutoUpdate = false; group.add(m); }
+      return group;
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));

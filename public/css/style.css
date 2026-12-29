@@ -320,3 +320,8 @@ body[data-screen=roam] #hud{visibility:hidden}
 .rhud.hunted::after{content:"";position:absolute;inset:0;pointer-events:none;box-shadow:inset 0 0 7rem #8fa8ff80}
 .s-pursuitsetup,.s-pursuitresult{justify-content:center}.s-pursuitsetup::before,.s-pursuitresult::before{background:linear-gradient(100deg,#140d38f2 0,#140d38d0 50%,#140d3866)}.s-pursuitsetup .lead{margin-bottom:.8rem}
 .s-roampause .btn.mm .lbl{font-size:1.95rem}.s-roampause .btn.mm{white-space:nowrap}
+.s-pursuitsetup .cc-next{display:flex;align-items:center;gap:.6rem;margin:0 0 .6rem 1.2rem}
+/* from the driver's seat the wheel fills the bottom centre: give what sits there its own backing */
+body[data-view=cockpit] .r-keys{padding:.3rem 1.6rem .4rem;background:#140d38d9;clip-path:var(--slant)}body[data-view=cockpit] .h-draft{background:#140d38e6}
+body[data-view=cockpit] .r-feed>div:first-child>div,body[data-view=cockpit] .h-feed div{width:max-content;margin:0 auto .15rem;padding:.05rem 1.2rem .15rem;background:#140d38b3;clip-path:var(--slant)}
+body[data-view=cockpit] .h-speed::before,body[data-view=cockpit] .h-left::before{background:#140d38e6}

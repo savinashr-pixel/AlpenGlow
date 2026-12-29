@@ -5,13 +5,15 @@ import { Geo } from './util.js';
 import { BUILD, farBuilding } from './roam-buildings.js';
 import { PROP, LANDMARK } from './roam-models.js';
 import { roamMaterial } from './roam-env.js';
+import { levelOf } from './roam-quality.js';
 import { BUILDINGS } from '/shared/roam/objects.js';
 
-const HALF = 2048, NEAR_B = 430, GREEN = new Set(['pine', 'pineS', 'tree', 'birch', 'palm', 'cypress', 'orchard', 'larch', 'bush', 'fern', 'tuft', 'vine']);
+const HALF = 2048, GREEN = new Set(['pine', 'pineS', 'tree', 'birch', 'palm', 'cypress', 'orchard', 'larch', 'bush', 'fern', 'tuft', 'vine']);
 const WALLS = ['#ffffff', '#fff0dc', '#e4ecf4', '#ffe0d2', '#e8f0dc', '#f4e6f0'].map((c) => new THREE.Color(c));
 
 export function createScenery({ map, U, scene, quality, shadows }) {
-  const CELL = map.OBJECT_CELL, N = (HALF * 2) / CELL, reach = quality === 'low' ? 0.55 : quality === 'medium' ? 0.78 : 1, root = new THREE.Group(); root.name = 'scenery'; scene.add(root);
+  const LV = levelOf(quality), NEAR_B = LV.homes;
+  const CELL = map.OBJECT_CELL, N = (HALF * 2) / CELL, reach = LV.reach, root = new THREE.Group(); root.name = 'scenery'; scene.add(root);
   const mats = new Map(), mat = (o) => { const k = JSON.stringify(o); let m = mats.get(k); if (!m) mats.set(k, (m = roamMaterial(U, { name: 'scenery', ...o }))); return m; }, kinds = new Map();
   const mesh = (kind, geo, m, cast) => ({ kind, geo, m, cast, im: null, cap: 0 });
   function room(b, n) { // an instanced mesh with space for n
@@ -25,7 +27,7 @@ export function createScenery({ map, U, scene, quality, shadows }) {
     let k = kinds.get(type); if (k !== undefined) return k; const B = BUILD[type], D = PROP[type]; k = null;
     if (B) k = { type, building: true, range: NEAR_B, near: mesh(type, B().build(), mat({ cutOut: NEAR_B }), shadows), far: null, cut: 0 };
     else if (D) {
-      const range = Math.round(D.range * (D.range > 200 ? reach : 1)), cut = D.far ? Math.min(D.cut, range * 0.6) : 0, extra = { ...(GREEN.has(type) && D.range > 100 ? { leafy: true } : {}), ...(D.sway ? { sway: D.sway } : {}), ...(D.ice ? { gloss: 0.4, steady: true } : {}) };
+      const range = Math.round(D.range * (D.range > 200 ? reach : LV.small)), cut = D.far ? Math.min(D.cut * LV.detail, range * 0.6) : 0, extra = { ...(GREEN.has(type) && D.range > 100 ? { leafy: true } : {}), ...(D.sway ? { sway: D.sway } : {}), ...(D.ice ? { gloss: 0.4, steady: true } : {}) };
       k = { type, range, cut, near: mesh(type, D.near().build(), mat({ range, cutOut: cut, ...extra }), shadows && range > 100), far: D.far ? mesh(`${type}:far`, D.far().build(), mat({ range, cutIn: cut, ...extra }), false) : null };
     }
     kinds.set(type, k); if (k && LAMPS[type]) k.pool = mesh(`${type}:pool`, pool(...LAMPS[type]), poolMat, false); return k;
@@ -78,14 +80,17 @@ export function createScenery({ map, U, scene, quality, shadows }) {
     const src = k.building ? homes : list, R = k.range + PAD, sets = [[k.near, -1, k.far ? k.cut + PAD : R]]; if (k.far) sets.push([k.far, k.cut - PAD, R]); if (k.pool) sets.push([k.pool, -1, R]);
     for (const [q, lo, hi] of sets) {
       const use = []; let n = 0; for (const c of src) { const p = c.by.get(k.type); if (!p) continue; const d = Math.hypot(c.x - x, c.z - z); if (d < hi && d > lo) { use.push(p); n += p.n; } }
-      if (n) room(q, n); if (!q.im) continue; let i = 0; for (const p of use) { q.im.instanceMatrix.array.set(p.m, i * 16); q.im.instanceColor.array.set(p.c, i * 3); i += p.n; }
+      if (n) room(q, n); if (!q.im) continue; let i = 0; if (LV.slim && k.cut && q === k.near) { // phones: only the plants that can really show their near model
+        const far2 = (k.cut + 45) ** 2, M4 = q.im.instanceMatrix.array, C3 = q.im.instanceColor.array; for (const p of use) for (let j = 0; j < p.n; j++) { const dx = p.m[j * 16 + 12] - x, dz = p.m[j * 16 + 14] - z; if (dx * dx + dz * dz > far2) continue; for (let e = 0; e < 16; e++) M4[i * 16 + e] = p.m[j * 16 + e]; for (let e = 0; e < 3; e++) C3[i * 3 + e] = p.c[j * 3 + e]; i++; } n = i;
+      } else for (const p of use) { q.im.instanceMatrix.array.set(p.m, i * 16); q.im.instanceColor.array.set(p.c, i * 3); i += p.n; }
       q.im.count = n; q.im.visible = n > 0; if (n) for (const [t, w] of [[q.im.instanceMatrix, 16], [q.im.instanceColor, 3]]) { t.clearUpdateRanges(); t.addUpdateRange(0, n * w); t.needsUpdate = true; }
     }
   }
+  let fx0 = 0, fz0 = 0; // where the last complete refill was made for
   function plan(x, z, all) { // which cells are wanted from here; missing ones are made a few per frame, then every kind is refilled in turn
     lx = x; lz = z; list = []; const R = 700 * reach + CELL + 40, i0 = (v) => Math.max(0, Math.floor((v - R + HALF) / CELL)), i1 = (v) => Math.min(N - 1, Math.floor((v + R + HALF) / CELL)), to = list;
     for (let b = i0(z); b <= i1(z); b++) for (let a = i0(x); a <= i1(x); a++) { if (Math.hypot(centre(a) - x, centre(b) - z) > R) continue; if (all || cells.has(b * N + a)) to.push(cell(a, b)); else queue.push(() => to.push(cell(a, b))); }
-    queue.push(() => { for (const k of kinds.values()) if (k) queue.push(() => fill(k, x, z)); });
+    queue.push(() => { for (const k of kinds.values()) if (k) queue.push(() => fill(k, x, z)); queue.push(() => { fx0 = x; fz0 = z; }); });
   }
   function update(x, z, time, all = false) {
     for (const r of spin) r.rotation.z = time * 0.7 + r.position.x; if (beam) { beam.rotation.y = time * 0.5; beam.visible = U.uNight.value > 0.5; }
@@ -93,5 +98,5 @@ export function createScenery({ map, U, scene, quality, shadows }) {
     const end = all ? Infinity : performance.now() + 1.6; for (let n = 0; queue.length && (n < 1 || performance.now() < end); n++) queue.shift()();
     if (cells.size > 1400 && !queue.length) for (const [k, c] of cells) if (Math.hypot(c.x - x, c.z - z) > 1100) cells.delete(k);
   }
-  return { root, update, get cells() { return cells.size; }, get waiting() { return queue.length; }, dispose() { for (const k of kinds.values()) if (k) for (const b of [k.near, k.far, k.pool]) if (b) { b.im?.dispose(); b.geo.dispose(); } for (const m of mats.values()) m.dispose(); poolMat.dispose(); } };
+  return { root, update, get cells() { return cells.size; }, get waiting() { return queue.length; }, get filled() { return [fx0, fz0]; }, dispose() { for (const k of kinds.values()) if (k) for (const b of [k.near, k.far, k.pool]) if (b) { b.im?.dispose(); b.geo.dispose(); } for (const m of mats.values()) m.dispose(); poolMat.dispose(); } };
 }

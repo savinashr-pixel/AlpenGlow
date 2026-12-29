@@ -1,12 +1,10 @@
-# backend status
+# backend status (29 Dec, evening)
 ## Done
-- Catalogue: 30 cars (6 special), 11 modes, 8 cups x 3 tracks, 25 achievements (counts checked against the user's real driving).
-- Unlock rule and Replay rule, tested on the server and through the real api.js offline (tests/career.test.js).
-- Server checks for new race types, feats, shortcuts, football, Valmora secrets. HOST and ALPENGLOW_ALLOWED_HOSTS env.
-- Dockerfile (game, test, e2e), compose.yaml, .dockerignore, server/pack.mjs, docs/SHARING.md. Built and run; saves survive restarts.
-- Pursuit (cops and robbers) results, pay caps, two achievements (27 in total). Coins at pads: counted from buildTrack, payouts stay capped.
-- User's newest saves (copy of 2026-12-29-morning): load unchanged, nothing lost. The 9,999,999 credits were not earned by play (13 races, 436,600 spent, no way above the cap in the code); left alone. The cap now never cuts a balance.
-## In progress
-- Full browser list inside Docker.
-## Next
-- Final image and zip when physics, artist and roam are finished: `docker compose build game`, `npm run pack`.
+- 30 cars (6 special), 11 race types, 8 cups x 3 tracks, 27 achievements. Unlock rule and Replay rule, tested on the server and through the real api.js offline.
+- Checks and capped pay for all race types, football, taxi, cops and robbers, Valmora finds.
+- Docker (game, test, e2e), compose.yaml, server/pack.mjs, docs/Instructions.md (the sharing guide).
+- Docker browser suites passed: screens, layout, modes, saves, offline, content, v1saves, career, specials. pause needs a normal frame rate and stays on the Mac.
+- VERSION 3.3, my part, READY in /private/tmp/claude-501/s/627238877457/scratchpad/backend/v33, not yet in the live folder: new top speeds, rules mark, separate bests, boards and ghosts, tighter lap checks. Proven on a copy of the evening saves: nothing lost.
+## Waiting
+- physics: joint install, then the server must be restarted. frontend: record labels, rules=2 in api.js. roam: rules mark on RoamResult.
+- main: word for the final Docker image and zip (docker compose build game, npm run pack).

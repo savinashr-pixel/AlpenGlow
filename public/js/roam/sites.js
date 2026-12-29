@@ -1,11 +1,13 @@
 // Things you do while just driving: speed traps, drift zones, jumps, barrel rolls, collectibles and discoveries.
 import { finishRoute, createTracker } from './navigation.js';
 import { speedProfile, driverSpec } from './pace.js';
+import { CARS, RULES } from '../../../shared/catalog.js';
 import { clamp, starsFor } from './util.js';
 
-const REF = { topSpeed: 72, accel: 18, grip: 0.62 };                       // a sound, ordinary car
+/** A sound, ordinary car: the middle of the second tier. */
+const REF = (() => { const l = CARS.filter((c) => c.tier === 2 && !c.special), mean = (k) => l.reduce((s, c) => s + c.stats[k], 0) / l.length; return { topSpeed: mean('topSpeed'), accel: mean('accel'), grip: mean('grip') }; })();
 // Places where the road does not allow the usual distances.
-const SHORT = { 'jp-press': [12, 16, 20], 'jr-stn': [16, 27, 37], 'jr-dust': [12, 17, 22] };
+const SHORT = { 'jp-press': [12, 16, 20], 'jr-stn': [16, 26, 35], 'jr-ice3': [13, 22, 30], 'jr-dust': [12, 17, 22] };
 const round5 = (x) => Math.round(x / 5) * 5;
 const kmh = (v) => `${Math.round(v * 3.6)} km/h`, metres = (v) => `${(+v).toFixed(1)} m`, points = (v) => String(Math.round(v));
 
@@ -33,7 +35,7 @@ export function createSites({ map, net }) {
         const p = speedProfile(r, driverSpec(REF), { surfaceAt: map.surfaceAt, v0: 15 }); let i = 0; while (i < r.cum.length - 1 && r.cum[i] < r.at) i++;
         ref = Math.max(ref, p.v[i]);
       }
-      const targets = s.targets || [0.62, 0.8, 0.95].map((k) => round5((ref || 45) * k * 3.6) / 3.6), road = net.roads.get(s.roadId) || net.nearest(s.x, s.z, 60, {})?.edge.road;
+      const targets = s.targets || [0.65, 0.84, 1.02].map((k) => round5((ref || 45) * k * 3.6) / 3.6), road = net.roads.get(s.roadId) || net.nearest(s.x, s.z, 60, {})?.edge.road;
       traps.push({ s, targets, w: (road?.width ?? 12) / 2 + 4, side: 0, near: false, fx: Math.sin(s.heading), fz: Math.cos(s.heading) }); defs.set(s.id, { targets, unit: 'm/s' });
     } else if (s.type === 'driftzone') {
       const r = stretch(net, s, 0, s.length || 400); if (!r) continue;
@@ -42,7 +44,7 @@ export function createSites({ map, net }) {
       const full = r.length * 10 * clamp(0.1 + bend * 13 / r.length, 0.1, 0.75), targets = s.targets || [0.6, 2, 4.5].map((k) => Math.max(50, Math.round(full * k / 50) * 50));
       zones.push({ s, r, targets, back: Object.assign(finishRoute([...r.points].reverse()), { width: r.width }) }); defs.set(s.id, { targets, unit: 'pts' });
     } else if (s.type === 'jump') {
-      const targets = s.targets || SHORT[s.id] || (s.twist ? [14, 27, 40] : s.rampId ? [18, 32, 45] : [14, 25, 33]);
+      const targets = s.targets || SHORT[s.id] || (s.twist ? [14, 26, 36] : s.rampId ? [18, 29, 39] : [14, 25, 33]);
       jumps.push({ s, targets, fx: Math.sin(s.heading), fz: Math.cos(s.heading) }); defs.set(s.id, { targets, unit: 'm' });
     } else if (s.type === 'collectible') finds.push(s);
   }
@@ -51,7 +53,8 @@ export function createSites({ map, net }) {
     const r = p?.roam; if (!r) return;
     for (const id of r.collectibles || []) got.add(id);
     for (const id of r.discovered || []) found.add(id);
-    for (const [id, v] of Object.entries(r.sites || {})) { best.set(id, v.best); stars.set(id, Math.max(stars.get(id) || 0, v.stars || 0)); }
+    for (const [id, v] of Object.entries(r.sites || {})) { if ((v.rules ?? 1) >= RULES) best.set(id, v.best);        // older bests are kept by the server but not compared with
+      stars.set(id, Math.max(stars.get(id) || 0, v.stars || 0)); }
   }
 
   let zone = null, flight = null, roll = null, onRoad = null, onRoadT = 0, slow = 0, lastX = null, lastZ = 0;

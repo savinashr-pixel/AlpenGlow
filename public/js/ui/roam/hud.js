@@ -3,6 +3,7 @@ import { h, svg, fill, fmtTime, speed, unitLabel, clamp, money, stars } from '..
 import { Gauge, stuntText } from '../gauge.js';
 import { drawChart, drawRoute, pin, arrow, PIN } from './chart.js';
 import { keyName } from '../../input.js';
+import { MAX_SPEED } from '/shared/limits.js';
 
 const SLOPE = 'M0 30V24L18 20 30 23 52 11 66 16 90 4 104 11 128 1 150 9 176 3 200 13V30z';
 export const dist = (m) => (m < 950 ? `${Math.max(0, Math.round((m || 0) / 10) * 10)} m` : `${(m / 1000).toFixed(1)} km`);
@@ -146,7 +147,7 @@ export class RoamHud {
     const cv = this.e.map, W = cv.clientWidth, H = cv.clientHeight; if (!W) return;
     const dpr = Math.min(2, devicePixelRatio || 1);
     if (cv.width !== Math.round(W * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
-    const cx = cv.getContext('2d'), want = A.football ? 1.25 : 0.62 - clamp(Math.abs(P.speed) / 90, 0, 1) * 0.26; this.zoom = (this.zoom || want) + (want - (this.zoom || want)) * 0.03;
+    const cx = cv.getContext('2d'), want = A.football ? 1.25 : 0.62 - clamp(Math.abs(P.speed) / MAX_SPEED, 0, 1) * 0.26; this.zoom = (this.zoom || want) + (want - (this.zoom || want)) * 0.03;
     // heading-up: forward (sin h, cos h) must point to the top of the strip
     const u = Math.max(0.8, W / 288), z = this.zoom * (W / 260), ox = W / 2, oy = H * 0.66, a = P.heading - Math.PI, ca = Math.cos(a), sa = Math.sin(a);
     cx.setTransform(dpr, 0, 0, dpr, 0, 0); cx.fillStyle = '#1b2a5e'; cx.fillRect(0, 0, W, H);

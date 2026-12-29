@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { applyRaceResult, applyRoamResult, buyCar, buyUpgrade, isUnlocked, newProfile, normalizeProfile, resultRefusal } from '../shared/progression.js';
 import { getMode } from '../shared/catalog.js';
 import { createStore } from './store.js';
-import { HttpError, asObject, checkTrack, cleanGhost, cleanKey, cleanName, cleanPreferences, cleanResult, cleanRoamResult, loadRoamFacts, loadTrackFacts } from './validate.js';
+import { HttpError, asObject, checkTrack, cleanGhost, cleanKey, cleanName, cleanPreferences, cleanResult, cleanRoamResult, cleanRules, loadRoamFacts, loadTrackFacts } from './validate.js';
 
 const BODY_LIMIT = 64 * 1024;
 const GHOST_LIMIT = 1024 * 1024;
@@ -50,8 +50,12 @@ export async function createApi({ dataDir, roamMap }) {
     return out;
   });
 
-  const recordLap = (result, profile) => store.lock('leaderboards', result.trackId, async () => {
-    const board = (await store.read('leaderboards', result.trackId)) ?? {};
+  // Times made under the speed limit live in files of their own; the older boards and ghosts stay as they are.
+  const fileFor = (trackId, rules) => (rules > 1 ? `${trackId}-r${rules}` : trackId);
+
+  const recordLap = (result, profile) => store.lock('leaderboards', fileFor(result.trackId, result.rules), async () => {
+    const file = fileFor(result.trackId, result.rules);
+    const board = (await store.read('leaderboards', file)) ?? {};
     const list = board[result.mode] ?? [];
     const old = list.find((e) => e.profileId === profile.id);
     const byScore = result.mode === 'stunt'; // points, more is better; every other board ranks the best lap
@@ -59,7 +63,7 @@ export async function createApi({ dataDir, roamMap }) {
     const entry = { profileId: profile.id, name: profile.name, carId: result.carId, bestLap: result.bestLap, ...(byScore ? { score: result.score } : {}),
       totalTime: result.finished ? result.totalTime : null, laps: result.lapTimes.length, date: new Date().toISOString() };
     board[result.mode] = [...list.filter((e) => e !== old), entry].sort((a, b) => (byScore ? b.score - a.score : a.bestLap - b.bestLap)).slice(0, BOARD_SIZE);
-    await store.write('leaderboards', result.trackId, board);
+    await store.write('leaderboards', file, board);
   });
 
   const recordShift = (profile, score, { fares, shiftTime }) => store.lock('leaderboards', 'taxi', async () => {
@@ -70,6 +74,7 @@ export async function createApi({ dataDir, roamMap }) {
     await store.write('leaderboards', 'taxi', [...list.filter((e) => e !== old), entry].sort((a, b) => b.score - a.score).slice(0, BOARD_SIZE));
   });
   // Profile ids are the only key to a save, so they are never listed. ?profile=<own id> marks the caller's row.
+  const queryRules = (query) => cleanRules(query.get('rules') == null ? undefined : Number(query.get('rules')));
   const publicRows = (list, mine) => list.map(({ profileId, ...e }, i) => ({ ...e, position: i + 1, isYou: profileId === mine }));
 
   const routes = [
@@ -122,10 +127,11 @@ export async function createApi({ dataDir, roamMap }) {
       checkTrack(facts, trackId);
       const mode = query.get('mode') || 'quickrace';
       if (!getMode(mode)) throw new HttpError(400, 'invalid_request', 'unknown mode');
-      const list = (await store.read('leaderboards', trackId))?.[mode] ?? [];
-      return { trackId, mode, entries: publicRows(list, query.get('profile')) };
+      const rules = queryRules(query);
+      const list = (await store.read('leaderboards', fileFor(trackId, rules)))?.[mode] ?? [];
+      return { trackId, mode, rules, entries: publicRows(list, query.get('profile')) };
     }],
-    ['GET', /^\/api\/ghost\/([^/]+)$/, async ({ params: [trackId] }) => ({ ghost: await store.read('ghosts', checkTrack(facts, trackId)) })],
+    ['GET', /^\/api\/ghost\/([^/]+)$/, async ({ params: [trackId], query }) => ({ ghost: await store.read('ghosts', fileFor(checkTrack(facts, trackId), queryRules(query))) })],
     ['POST', /^\/api\/ghost\/([^/]+)$/, async ({ params: [trackId], body }) => {
       checkTrack(facts, trackId);
       const raw = await body(GHOST_LIMIT);
@@ -133,10 +139,11 @@ export async function createApi({ dataDir, roamMap }) {
       const profile = await getProfile(String(raw.profileId));
       if (!profile.ownedCars.includes(ghost.carId)) throw new HttpError(409, 'not_owned');
       if (!isUnlocked(profile, 'track', trackId)) throw new HttpError(409, 'locked');
-      return store.lock('ghosts', trackId, async () => {
-        const old = await store.read('ghosts', trackId);
+      const file = fileFor(trackId, ghost.rules);
+      return store.lock('ghosts', file, async () => {
+        const old = await store.read('ghosts', file);
         if (old && old.lapTime <= ghost.lapTime) return { saved: false };
-        await store.write('ghosts', trackId, { trackId, name: profile.name, ...ghost });
+        await store.write('ghosts', file, { trackId, name: profile.name, ...ghost });
         return { saved: true };
       });
     }],

@@ -1,6 +1,6 @@
 // Marmot Cabs: a taxi shift. A clock runs down; every ride delivered puts time back on it, a little less each time.
 // Riders pay the meter plus tips. Tips grow with tricks in quick succession and shrink with every bump.
-import { TAXI_RANKS } from '../../../shared/catalog.js';
+import { CARS, TAXI_RANKS } from '../../../shared/catalog.js';
 import { speedProfile, driverSpec } from './pace.js';
 import { clamp, mulberry, pick } from './util.js';
 
@@ -24,7 +24,7 @@ export const TAXI_LEVELS = {
 const GRADES = [[0, 'Valley Floor'], [500, 'Foothill'], [1500, 'Treeline'], [3500, 'Ridge'], [6500, 'Summit'], [11000, 'Above the Clouds']];
 const APART = 130;                                                          // metres between a drop-off and the next passenger, at least
 const CHAIN = 4.5, MAX_SHIFT = 1500, FAST = 36;                             // s, s, m/s (130 km/h)
-const CAB = { topSpeed: 72, accel: 18, grip: 0.62 };
+const CAB = CARS.find((c) => c.body === 'cab')?.stats || { topSpeed: 58, accel: 18, grip: 0.62 };
 
 // Riders. mind: what a bump costs; trick/speed: how much they like it; wishes they may have.
 const PEOPLE = [
@@ -137,7 +137,7 @@ export function createTaxi({ map, nav, profile, difficulty = 'normal', seed = 1 
       if (W && W.id !== 'smooth' && W.id !== 'early' && !W.done && W.progress >= W.goal) { W.done = true; emit.sound('tip'); emit.message('Wish granted', 'good'); }
       // What the face shows: the last bump or thrill first, then the general mood.
       const sinceBump = state.shiftTime - bumpT, sinceThrill = state.shiftTime - thrillT, brave = f.person.trick >= 1;
-      f.face = sinceBump < 2.5 ? (f.mood < 0.45 ? 'angry' : 'scared') : (P.airborne || sp > 52) && !brave ? 'scared' : sinceThrill < 2.5 ? (brave ? 'delighted' : f.person.trick < 0.75 ? 'scared' : 'happy') : f.mood < 0.35 ? 'angry' : f.mood > 0.88 ? 'delighted' : 'happy';
+      f.face = sinceBump < 2.5 ? (f.mood < 0.45 ? 'angry' : 'scared') : (P.airborne || sp > 47) && !brave ? 'scared' : sinceThrill < 2.5 ? (brave ? 'delighted' : f.person.trick < 0.75 ? 'scared' : 'happy') : f.mood < 0.35 ? 'angry' : f.mood > 0.88 ? 'delighted' : 'happy';
       still = far(P.pos, dest) < 14 && sp < 5 ? still + dt : 0;
       if (still > 0.25) deliver(emit);
       else if (f.timeLeft <= 0) { state.lost++; breakChain(); emit.sound('lost'); emit.message(`${f.passenger} got out and walked`, 'bad'); here = null; leave(P.pos, 'angry'); release(emit); }

@@ -1,5 +1,6 @@
 // Street races on closed public roads: sprints and circuits against rivals who follow a speed plan for the route.
 import { finishRoute, pointAt, createTracker } from './navigation.js';
+import { MAX_SPEED } from '../../../shared/limits.js';
 import { speedProfile, driverSpec, surfaceGrips, sampleList } from './pace.js';
 import { CARS } from '../../../shared/catalog.js';
 import { clamp, mulberry, wrap, hash, pick } from './util.js';
@@ -36,7 +37,7 @@ export function createStreetRace({ map, roam, site, plan, player, difficulty = '
   const rng = mulberry(seed ^ hash(site.id)), level = RACE_LEVELS[difficulty] || RACE_LEVELS.normal, { route, finish } = plan;
   const mine = CARS.find((c) => c.id === player.carId), tier = mine?.tier ?? 1, field = CARS.filter((c) => Math.abs(c.tier - tier) <= 1 && !c.special && c.body !== 'cab' && c.id !== player.carId);
   const s0 = mine?.stats || player.stats || {}, s1 = player.stats || s0, half = (k, d) => ((s0[k] ?? d) + (s1[k] ?? d)) / 2;       // rivals keep up with half of what upgrades give
-  const spec = driverSpec({ topSpeed: half('topSpeed', 70), accel: half('accel', 18), grip: half('grip', 0.6) }, { use: 0.66 }), base = speedProfile(route, spec, { grips: plan.grips }), names = [...NAMES], cars = [], q = {};
+  const spec = driverSpec({ topSpeed: half('topSpeed', 62), accel: half('accel', 18), grip: half('grip', 0.6) }, { use: 0.66 }), base = speedProfile(route, spec, { grips: plan.grips }), names = [...NAMES], cars = [], q = {};
   const lanes = (k) => { const h = sampleList(plan.half, route, 0, 0); return (k % 2 ? 1 : -1) * Math.min(3.2, h - 1.8); };
   for (let i = 0; i < count; i++) {
     const car = pick(rng, field.length ? field : CARS), name = names.splice(Math.floor(rng() * names.length), 1)[0];
@@ -62,7 +63,7 @@ export function createStreetRace({ map, roam, site, plan, player, difficulty = '
   function drive(c, dt, mePos) {
     const plan0 = sampleList(base.limit, route, c.s, c.k), gap = c.s - track.s;                       // + = ahead of the player
     const band = 1 - level.ease * clamp(gap / 220, -1, 1), wobble = 1 + 0.015 * Math.sin(state.elapsed * 0.35 + c.phase);
-    let want = c.s >= finish ? Math.min(plan0, Math.sqrt(Math.max(0, 2 * 16 * (route.length - 4 - c.idx * 9 - c.s)))) : Math.max(4, plan0 * c.pace * band * wobble);
+    let want = c.s >= finish ? Math.min(plan0, Math.sqrt(Math.max(0, 2 * 16 * (route.length - 4 - c.idx * 9 - c.s)))) : clamp(plan0 * c.pace * band * wobble, 4, MAX_SPEED);
     // Pass whatever is ahead on the freer side, or wait behind it.
     const h = sampleList(plan.half, route, c.s, c.k) - 1.5, side = clamp(c.line * h * 0.7, -h, h); let aim = side;
     const dodge = (s, lat, v, isMe) => {

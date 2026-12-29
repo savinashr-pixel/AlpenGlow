@@ -5,7 +5,8 @@ import { logo } from '../logo.js';
 import { header, hints, NAV, trackDef, WEATHER, TIME, lockReason, ACHIEVEMENTS, progressOf } from './common.js';
 import { TRACKS } from '/shared/tracks.js';
 import { MODES, CARS, CUPS, DIFFICULTIES } from '/shared/catalog.js';
-import { isUnlocked } from '/shared/progression.js';
+import { isUnlocked, trackBests } from '/shared/progression.js';
+import { RULES } from '/shared/catalog.js';
 import { Input, KEY_LABELS, keyName, DEFAULT_KEYS } from '../../input.js';
 
 const bg = (g, id) => g.attract(id).catch((e) => console.error('backdrop', e));
@@ -84,10 +85,10 @@ export function tracks(g, { mode = 'quickrace' }) {
   let timer;
   // `peek`: the mouse is only passing, so show the facts and leave the backdrop alone.
   const show = (t, peek) => {
-    const r = g.profile?.trackResults?.[t.id];
+    const best = trackBests(g.profile, t.id);
     const len = g.track(t.id).length;
     fill(detail, h('div.ti-map', {}, minimap(t)), h('div', {}, h('p.region', {}, t.region), h('h2', {}, t.name), h('p.blurb', {}, t.blurb),
-      h('dl.facts', {}, [['Length', `${(len / 1000).toFixed(2)} km`], ['Laps', g.lapsFor(t, mode)], ['Sky', `${TIME[t.timeOfDay]}, ${WEATHER[t.weather].toLowerCase()}`], ['Best lap', fmtTime(r?.bestLap)], ...(t.shortcuts?.length ? [['Shortcuts', `${(g.profile?.shortcuts?.[t.id] || []).length} of ${t.shortcuts.length} found`]] : [])].map(([a, b]) => h('div', {}, h('dt', {}, a), h('dd', {}, b))),
+      h('dl.facts', {}, [['Length', `${(len / 1000).toFixed(2)} km`], ['Laps', g.lapsFor(t, mode)], ['Sky', `${TIME[t.timeOfDay]}, ${WEATHER[t.weather].toLowerCase()}`], ['Best lap', fmtTime(best.bestLap)], ...(best.before?.bestLap ? [['Before the speed limit', fmtTime(best.before.bestLap)]] : []), ...(t.shortcuts?.length ? [['Shortcuts', `${(g.profile?.shortcuts?.[t.id] || []).length} of ${t.shortcuts.length} found`]] : [])].map(([a, b]) => h('div', {}, h('dt', {}, a), h('dd', {}, b))),
         h('div', {}, h('dt', {}, 'Challenge'), h('dd.diff', { 'aria-label': `${t.difficulty} of 5` }, [1, 2, 3, 4, 5].map((i) => h('i', { class: i <= t.difficulty ? 'on' : '' })))))));
     detail.style.setProperty('--ac', t.palette.accent);
     if (peek) return;
@@ -106,22 +107,23 @@ export function tracks(g, { mode = 'quickrace' }) {
 }
 
 export function leaderboard(g, params) {
-  let track = params.trackId || g.attractId || TRACKS[0].id, mode = params.mode || 'quickrace', n = 0;
+  let track = params.trackId || g.attractId || TRACKS[0].id, mode = params.mode || 'quickrace', rules = RULES, n = 0;
   const body = h('div.board'), map = h('div.lb-map');
   const load = async () => {
     const my = ++n;
     fill(map, minimap(trackDef(track)));
     fill(body, h('p.empty', {}, 'Loading times'));
-    const rows = await g.api.leaderboard(track, mode);
+    const rows = await g.api.leaderboard(track, mode, rules);
     if (my !== n) return;
     if (mode === 'taxi') { fill(map); fill(body, rows.length ? h('table', {}, h('thead', {}, h('tr', {}, ['', 'Driver', 'Rides', 'Best shift'].map((x) => h('th', {}, x)))), h('tbody', {}, rows.slice(0, 10).map((r, i) => h('tr', { class: r.isYou ? 'me' : '' }, h('td.pos', {}, i + 1), h('td', {}, r.name), h('td.t', {}, r.fares), h('td.t', {}, Math.round(r.score).toLocaleString('en-US')))))) : h('p.empty', {}, 'No shifts yet. Start one in Valmora.')); return; }
     fill(body, rows.length ? h('table', {}, h('thead', {}, h('tr', {}, ['', 'Driver', 'Car', ...(mode === 'stunt' ? ['Points', 'Best lap'] : ['Best lap', 'Race'])].map((x) => h('th', {}, x)))), h('tbody', {}, rows.slice(0, 10).map((r, i) => h('tr', { class: r.isYou ? 'me' : '' },
       h('td.pos', {}, i + 1), h('td', {}, r.name), h('td', {}, CARS.find((c) => c.id === r.carId)?.name || '–'), (mode === 'stunt' ? [Math.round(r.score || 0).toLocaleString('en-US'), fmtTime(r.bestLap)] : [fmtTime(r.bestLap), fmtTime(r.totalTime)]).map((x) => h('td.t', {}, x))))))
-      : h('p.empty', {}, 'No times yet. Finish a race here to set the first one.'));
+      : h('p.empty', {}, rules === RULES ? 'No times under the speed limit yet. Finish a race here to set the first one.' : 'No times from before the speed limit.'));
   };
   const el = h('section', {}, header(g, 'Leaderboards', () => g.ui.show('menu')), h('div.lb', {}, h('div.lb-side', {},
     stepper('Track', 'lb-track', TRACKS.map((t) => ({ value: t.id, label: t.name })), track, (v) => { track = v; load(); }),
     stepper('Mode', 'lb-mode', MODES.filter((x) => x.id !== 'virus').map((x) => ({ value: x.id, label: x.name })).concat({ value: 'taxi', label: 'Taxi shifts' }), mode, (v) => { mode = v; load(); }),
+    stepper('Times', 'lb-rules', [{ value: RULES, label: 'Current' }, { value: 1, label: 'Before the limit' }], rules, (v) => { rules = v; load(); }),
     map, btn('Race this track', 'race-track', () => { if (mode === 'taxi') { g.startRoam(); return; } const t = trackDef(track); if (isUnlocked(g.profile, 'track', t.id)) g.ui.show('prerace', { mode: mode === 'championship' ? 'quickrace' : mode, trackId: track }); else g.ui.toast('This track is still locked'); }, { cls: 'primary' })), body), hints(['← →', '← →', 'Change'], ...NAV.slice(1)));
   return { el, back: () => g.ui.show('menu'), enter: () => { load(); bg(g); } };
 }
@@ -153,7 +155,7 @@ export function settings(g, { from } = {}) {
     el: h('section', {}, header(g, 'Settings', back), h('div.settings', {},
       h('div.col', {}, h('h2', {}, 'Sound'), slider('Master', 'master', s.master, set('master')), slider('Music', 'music', s.music, set('music')), slider('Effects', 'sfx', s.sfx, (v) => { set('sfx')(v); }),
         h('h2', {}, 'Display'), stepper('Quality', 'quality', opt(['low', 'Low'], ['medium', 'Medium'], ['high', 'High']), s.quality, set('quality'), { hint: from ? 'Applies fully next race' : null }),
-        stepper('Camera', 'camera', opt(['chase', 'Chase'], ['close', 'Close'], ['hood', 'Hood'], ['cinematic', 'Cinematic']), s.camera, set('camera')),
+        stepper('Camera', 'camera', g.views.map((v) => ({ value: v, label: v[0].toUpperCase() + v.slice(1) })), s.camera, set('camera')),
         stepper('Radio in Valmora', 'radio', STATIONS.map((x) => ({ value: x.id, label: x.name })), s.radio || 'auto', set('radio')),
         stepper('Speed', 'units', opt(['kmh', 'km/h'], ['mph', 'mph']), s.units, set('units'))),
       h('div.col', {}, h('h2', {}, 'Driving'), stepper('Difficulty', 'difficulty', DIFFICULTIES.map((d) => ({ value: d.id, label: d.name })), s.difficulty, set('difficulty')),

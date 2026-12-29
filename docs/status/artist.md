@@ -1,12 +1,18 @@
-# artist status
-## Done
-- shared/tracks.js: 24 tracks (12 new), pads, ramps, shortcuts on all. Old layouts unchanged (a test checks the lengths against version 1).
-- VERSION 3.1 point 1: 30 cars, 30 designs, plus the police car `patrol`. car-specs.js (first 19), car-specs2.js (11 more + patrol). qa's `lookalikes` suite passes: the closest pair differs by 15.5%. Four wheel styles.
-- VERSION 3.1 point 2: tyres were built inside out; fixed. Wheel wells, arches, floors, fins closed from both sides. Checked by a script that paints backfaces: 31 cars, 9 cameras (also from below), 3 steering angles.
-- VERSION 3.1 point 4 (my half): cabins with seats, dash, wheel; windows see-through; a driver in every race car (leans, looks into bends) and in the garage car. Within 60 m, instanced.
-- VERSION 3.1 point 10 (my half): `patrol` body, own teal, white and saffron livery with a peak badge, light bar, userData.beacons.
-- Water on all race tracks; Neon Quay open to the harbour; Steamglass Basin pools (object `water`).
-- Pads, ramps, corkscrew spirals, shortcut ribbons and gates (extras.js). Own look for all 12 new maps (themes2, props2, scenery2, landmarks2).
-- Pad sparks, stunt bursts, rolls about the car's middle, shards round infected cars, simple far cars.
-## In progress
-- Performance on all 24, passenger in the race world not needed (cab fares are in Valmora), gentler bends for the slowest shortcuts, a real race in the game
+# artist status: finished, 29 Dec evening
+## Done (VERSION 3.2 and notes)
+- Relay: body, wheels, driver, colour and far model change at the hand-over, for player and rivals; all legs are built while loading (18 ms frame at the change).
+- interiors.js + interior-parts.js + interior-specs.js + interior-specs2.js: 30 cars and patrol, each its own dash, wheel, gauges, colours, gloves and personal detail. Gauges show the true speed (faces to 260-320 km/h) and nitro.
+- `cockpit` view in races: small slow head movement, barrel rolls become a gentle sway, no rain or snow inside the car. index.js exports CAMERAS.
+- Handbrake lights the brake lights and makes tyre smoke.
+- 3.3, my part: field of view and speed streaks follow the new range (streaks from 48 m/s, widest view at 83.3 m/s).
+- marble-quarry: water off the road, now a green lake in the open pit.
+- Nibbin and Larkaby changed after qa's originality note.
+- 30 Dec: Obsidyne and Mantelune dashboards readable; quality level `phone` for race worlds and the garage (terrain in tiles, 340 m of scenery, no shadows, few detailed cars, simple wheels, cheap sky). No real phone tested.
+## Done earlier
+- 24 tracks, 30 car designs + patrol, tyres, drivers, water, pads, ramps, shortcuts, 12 new maps.
+## Known gaps
+- Pressing C into the cockpit builds the interior then: one longer frame the first time.
+- Mirrors in the cockpit are painted, they do not show the road behind.
+- Interior gauges always read km/h, also when the player has chosen mph.
+- Tunnel portals stand 4 m outside the road edge; a car on the verge can brush one visually.
+- Work copy: scratchpad/artist/stage; install.sh there puts checked files in place.

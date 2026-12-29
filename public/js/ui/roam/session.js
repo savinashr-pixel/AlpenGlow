@@ -3,6 +3,7 @@ import * as map from '/shared/roam/map.js';
 import { createRoam } from '../../physics/roam.js';
 import { createActivities } from '../../roam/index.js';
 import { createRoamWorld } from '../../world/roam.js';
+import * as ROAM_WORLD from '../../world/roam.js';
 import { CARS, TAXI_CAR } from '/shared/catalog.js';
 import { RoamHud } from './hud.js';
 import { buildChart } from './chart.js';
@@ -14,7 +15,7 @@ let chart = null;   // the land never changes, so the chart is drawn once per vi
 
 export class RoamSession {
   constructor(g, o = {}) {
-    this.g = g; this.map = map; this.R = map.ROAM;
+    this.g = g; this.views = g.viewsOf(ROAM_WORLD); this.map = map; this.R = map.ROAM;
     const carId = o.carId || g.profile?.selectedCar || CARS[0].id, seed = o.seed ?? (Math.random() * 1e9) | 0;
     this.carId = carId; this.topSpeed = g.carStats(carId).topSpeed;
     this.roam = createRoam({ map, player: this.#carSpec(carId), seed });
@@ -24,7 +25,7 @@ export class RoamSession {
     this.world = createRoamWorld({ renderer: g.renderer, map, roamState: this.roam.state, quality: g.settings.quality });
     try {
       this.world.resize(innerWidth, innerHeight);
-      this.world.setCamera(g.settings.camera);
+      this.world.setCamera(this.views.includes(g.settings.camera) ? g.settings.camera : g.settings.camera === 'cockpit' ? 'hood' : 'chase');
       if (o.hour != null) this.world.setTimeOfDay?.(o.hour);
       if (o.weather) this.world.setWeather?.(o.weather);
       this.world.onLightning = () => { if (!this.paused) g.audio.thunder(); };
@@ -53,7 +54,7 @@ export class RoamSession {
   }
   step(dt) {
     const g = this.g, o = g.override;
-    this.roam.step(dt, o ? { throttle: 0, brake: 0, steer: 0, nitro: false, ...o } : g.input.read());
+    this.roam.step(dt, o ? { throttle: 0, brake: 0, steer: 0, nitro: false, handbrake: false, ...o } : g.input.read());
     const P = this.player;
     for (const e of this.roam.state.events) this.#physics(e, P);
     this.act.step(dt);
@@ -67,6 +68,7 @@ export class RoamSession {
     if ((this.slow -= dt) <= 0) { this.slow = 0.2; this.#slowPass(A, P); }
     if (A.routeVersion !== this.routeV) { this.routeV = A.routeVersion; this.world.setRoute?.(A.route?.length > 1 ? A.route : null); }
     this.world.setFootball?.(A.football || null);
+    this.world.setTaxi?.(A.taxi || null);
     this.world.setPursuit?.(A.pursuit || null);
     g.audio.siren(this.#sirenLevel(A.pursuit, P));
     this.routeLeft = A.routeLength ?? 0;

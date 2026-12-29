@@ -9,71 +9,74 @@ const special = (id, name, tagline, tier, body, stats, achievementId, skill, col
 
 //                                                                 top  acc  hand  grip nitro fuel
 export const CARS = [
-  car('nibbin', 'Nibbin', 'Small car, big grin', 1, 0, 'hatch', [64, 16, 0.62, 0.58, 2.2, 48],
+  car('nibbin', 'Nibbin', 'Small car, big grin', 1, 0, 'hatch', [53.5, 16, 0.62, 0.58, 2.2, 48],
     ['#ff5a36', '#ffd23f', '#3ec9ff', '#f4f7ff', '#5b3df5']),
-  car('tarnhopper', 'Tarnhopper', 'Finds grip where there is none', 1, 4500, 'rally', [66, 17, 0.66, 0.72, 2.2, 52],
+  car('tarnhopper', 'Tarnhopper', 'Finds grip where there is none', 1, 4500, 'rally', [54.5, 17, 0.66, 0.72, 2.2, 52],
     ['#2fbf71', '#f4f7ff', '#ff8a1f', '#1f4fd8', '#e6305a']),
-  car('larkaby', 'Larkaby', 'Room for the band and the drums', 1, 5000, 'van', [63, 16.5, 0.56, 0.66, 2.6, 66],
+  car('larkaby', 'Larkaby', 'Room for the band and the drums', 1, 5000, 'van', [53, 16.5, 0.56, 0.66, 2.6, 66],
     ['#1c8f8a', '#f4f7ff', '#ff8a1f', '#ff4f8b', '#1f4fd8']),
-  car('marmocab', 'Marmocab', 'Meter running, doors open', 1, 5500, 'cab', [65, 17, 0.64, 0.62, 2.3, 60],
+  car('marmocab', 'Marmocab', 'Meter running, doors open', 1, 5500, 'cab', [54, 17, 0.64, 0.62, 2.3, 60],
     ['#ffb01f', '#f4f7ff', '#5b3df5', '#2fbf71', '#22264f']),
-  car('velisk', 'Velisk', 'Light feet, sharp nose', 1, 6000, 'coupe', [68, 17.5, 0.72, 0.6, 2.4, 50],
+  car('velisk', 'Velisk', 'Light feet, sharp nose', 1, 6000, 'coupe', [55.5, 17.5, 0.72, 0.6, 2.4, 50],
     ['#3ec9ff', '#ff4f8b', '#ffd23f', '#22264f', '#f4f7ff']),
-  car('skitterin', 'Skitterin', 'No doors, no roof, no worries', 1, 7000, 'buggy', [67, 18.5, 0.7, 0.7, 2.3, 46],
+  car('skitterin', 'Skitterin', 'No doors, no roof, no worries', 1, 7000, 'buggy', [55, 18.5, 0.7, 0.7, 2.3, 46],
     ['#ff8a1f', '#2fbf71', '#ffd23f', '#3ec9ff', '#22264f']),
-  car('brackenby', 'Brackenby', 'Takes the hill the short way', 2, 10500, 'suv', [71, 18.5, 0.62, 0.82, 2.5, 70],
+  car('brackenby', 'Brackenby', 'Takes the hill the short way', 2, 10500, 'suv', [57.1, 18.5, 0.62, 0.82, 2.5, 70],
     ['#2fbf71', '#f4f7ff', '#22264f', '#ff5a36', '#ffb01f']),
-  car('drifthorn', 'Drifthorn', 'Born sideways on fresh snow', 2, 11000, 'notch', [72, 19, 0.74, 0.78, 2.5, 58],
+  car('drifthorn', 'Drifthorn', 'Born sideways on fresh snow', 2, 11000, 'notch', [57.6, 19, 0.74, 0.78, 2.5, 58],
     ['#1f4fd8', '#ffb01f', '#e6305a', '#f4f7ff', '#2fbf71']),
-  car('timberoy', 'Timberoy', 'Hauls logs, and itself', 2, 12000, 'pickup', [74, 20.5, 0.56, 0.74, 2.7, 72],
+  car('timberoy', 'Timberoy', 'Hauls logs, and itself', 2, 12000, 'pickup', [58.6, 20.5, 0.56, 0.74, 2.7, 72],
     ['#c41e4a', '#1f4fd8', '#ffb01f', '#6f7a94', '#f4f7ff']),
-  car('bouldrun', 'Bouldrun', 'Subtle as a rockslide', 2, 12500, 'muscle', [77, 21, 0.5, 0.56, 2.8, 64],
+  car('bouldrun', 'Bouldrun', 'Subtle as a rockslide', 2, 12500, 'muscle', [60.2, 21, 0.5, 0.56, 2.8, 64],
     ['#e6305a', '#22264f', '#ff8a1f', '#6f7a94', '#2fbf71']),
-  car('lumeveer', 'Lumeveer', 'Chases the last light home', 2, 14500, 'estate', [75, 20, 0.78, 0.68, 2.6, 56],
+  car('lumeveer', 'Lumeveer', 'Chases the last light home', 2, 14500, 'estate', [59.1, 20, 0.78, 0.68, 2.6, 56],
     ['#ff8a1f', '#5b3df5', '#3ec9ff', '#f4f7ff', '#ff4f8b']),
-  car('solarkin', 'Solarkin', 'Roof down, whatever the weather', 2, 15500, 'roadster', [76, 20.5, 0.82, 0.66, 2.6, 52],
+  car('solarkin', 'Solarkin', 'Roof down, whatever the weather', 2, 15500, 'roadster', [59.7, 20.5, 0.82, 0.66, 2.6, 52],
     ['#ffd23f', '#e6305a', '#3ec9ff', '#f4f7ff', '#1c8f8a']),
-  car('halcyra', 'Halcyra', 'A whole continent before dinner', 3, 25000, 'gt', [82, 21.5, 0.76, 0.76, 2.9, 72],
+  car('halcyra', 'Halcyra', 'A whole continent before dinner', 3, 25000, 'gt', [62.7, 21.5, 0.76, 0.76, 2.9, 72],
     ['#5b3df5', '#f4f7ff', '#c41e4a', '#1c8f8a', '#ffb01f']),
-  car('dunestrel', 'Dunestrel', 'Lands first, asks later', 3, 26500, 'dune', [79, 23.5, 0.8, 0.82, 3, 60],
+  car('dunestrel', 'Dunestrel', 'Lands first, asks later', 3, 26500, 'dune', [61.2, 23.5, 0.8, 0.82, 3, 60],
     ['#ffb01f', '#ff5a36', '#3ec9ff', '#22264f', '#f4f7ff']),
-  car('fjellwyn', 'Fjellwyn', 'Calm hands, cold air', 3, 28500, 'tourer', [80, 22, 0.84, 0.86, 2.8, 68],
+  car('fjellwyn', 'Fjellwyn', 'Calm hands, cold air', 3, 28500, 'tourer', [61.7, 22, 0.84, 0.86, 2.8, 68],
     ['#1c8f8a', '#f4f7ff', '#1f4fd8', '#ff5a36', '#22264f']),
-  car('granmoor', 'Granmoor', 'A mountain lodge with launch control', 3, 30000, 'lodge', [83, 22.5, 0.7, 0.88, 2.9, 80],
+  car('granmoor', 'Granmoor', 'A mountain lodge with launch control', 3, 30000, 'lodge', [63.3, 22.5, 0.7, 0.88, 2.9, 80],
     ['#22264f', '#1c8f8a', '#f4f7ff', '#c41e4a', '#ffb01f']),
-  car('cindermaw', 'Cindermaw', 'Eats straights whole', 3, 32000, 'blower', [87, 24, 0.6, 0.64, 3.2, 74],
+  car('cindermaw', 'Cindermaw', 'Eats straights whole', 3, 32000, 'blower', [65.3, 24, 0.6, 0.64, 3.2, 74],
     ['#22264f', '#ff5a36', '#ffd23f', '#c41e4a', '#6f7a94']),
-  car('liorelle', 'Liorelle', 'Every corner is a love letter', 3, 34500, 'speedster', [84, 23, 0.88, 0.76, 3, 62],
+  car('liorelle', 'Liorelle', 'Every corner is a love letter', 3, 34500, 'speedster', [63.8, 23, 0.88, 0.76, 3, 62],
     ['#ff4f8b', '#f4f7ff', '#5b3df5', '#ffd23f', '#1c8f8a']),
-  car('thundrake', 'Thundrake', 'Weather warning on wheels', 4, 45000, 'hauler', [89, 25, 0.72, 0.86, 3.3, 82],
+  car('thundrake', 'Thundrake', 'Weather warning on wheels', 4, 45000, 'hauler', [66.3, 25, 0.72, 0.86, 3.3, 82],
     ['#5b3df5', '#22264f', '#ff5a36', '#ffd23f', '#f4f7ff']),
-  car('quillonix', 'Quillonix', 'Folded from a single line', 4, 49000, 'wedge', [90, 24.5, 0.84, 0.8, 3.2, 74],
+  car('quillonix', 'Quillonix', 'Folded from a single line', 4, 49000, 'wedge', [66.9, 24.5, 0.84, 0.8, 3.2, 74],
     ['#ffd23f', '#ff4f8b', '#3ec9ff', '#f4f7ff', '#22264f']),
-  car('zephyrane', 'Zephyrane', 'The wind asks it for tips', 4, 58000, 'finback', [93, 25, 0.86, 0.78, 3.5, 76],
+  car('zephyrane', 'Zephyrane', 'The wind asks it for tips', 4, 58000, 'finback', [68.4, 25, 0.86, 0.78, 3.5, 76],
     ['#ff4f8b', '#3ec9ff', '#5b3df5', '#ff8a1f', '#f4f7ff']),
-  car('obsidyne', 'Obsidyne', 'Quiet until it is not', 4, 66000, 'stealth', [94, 25, 0.9, 0.84, 3.4, 76],
+  car('obsidyne', 'Obsidyne', 'Quiet until it is not', 4, 66000, 'stealth', [68.9, 25, 0.9, 0.84, 3.4, 76],
     ['#22264f', '#c41e4a', '#1c8f8a', '#f4f7ff', '#ff8a1f']),
-  car('aurenzen', 'Aurenzen', 'First to see the sunrise', 4, 78000, 'proto', [95, 26, 0.94, 0.92, 3.6, 82],
+  car('aurenzen', 'Aurenzen', 'First to see the sunrise', 4, 78000, 'proto', [69.4, 26, 0.94, 0.92, 3.6, 82],
     ['#f4f7ff', '#ff5a36', '#22264f', '#ffb01f', '#2fbf71']),
-  car('halovex', 'Halovex', 'Bends light, then the road', 4, 96000, 'halo', [95, 26, 0.96, 0.95, 3.8, 84],
+  car('halovex', 'Halovex', 'Bends light, then the road', 4, 96000, 'halo', [69.4, 26, 0.96, 0.95, 3.8, 84],
     ['#3ec9ff', '#f4f7ff', '#ff4f8b', '#ffd23f', '#5b3df5']),
 
   // Special cars: never for sale, each earned with one achievement (shared/achievements.js), easiest first.
   // Physics carries out the skills; they are switched off in time trials.
-  special('firnwolf', 'Firnwolf', 'Knows every way that is not a road', 2, 'firn', [75, 20.5, 0.76, 0.86, 2.8, 70], 'pathless',
+  special('firnwolf', 'Firnwolf', 'Knows every way that is not a road', 2, 'firn', [59.1, 20.5, 0.76, 0.86, 2.8, 70], 'pathless',
     { id: 'trailborn', name: 'Trailborn', desc: 'Loses no speed off the road', value: 1 }, ['#f4f7ff', '#ff5a36', '#1f4fd8', '#2fbf71', '#22264f']),
-  special('bulwarrick', 'Bulwarrick', 'Excuse it, please', 3, 'shell', [82, 22, 0.76, 0.84, 3, 80], 'untouched',
+  special('bulwarrick', 'Bulwarrick', 'Excuse it, please', 3, 'shell', [62.7, 22, 0.76, 0.84, 3, 80], 'untouched',
     { id: 'shield', name: 'Bumper Shell', desc: 'Shrugs off the first hard bump of every race', value: 1 }, ['#ff8a1f', '#22264f', '#2fbf71', '#f4f7ff', '#c41e4a']),
-  special('slipsilver', 'Slipsilver', 'Always just behind you, until it is not', 3, 'stream', [87, 23.5, 0.84, 0.82, 3.2, 76], 'hard-ten',
+  special('slipsilver', 'Slipsilver', 'Always just behind you, until it is not', 3, 'stream', [65.3, 23.5, 0.84, 0.82, 3.2, 76], 'hard-ten',
     { id: 'slipstream', name: 'Long Draft', desc: 'Slipstreams pull half as hard again', value: 1.5 }, ['#f4f7ff', '#3ec9ff', '#6f7a94', '#ff4f8b', '#22264f']),
-  special('cometine', 'Cometine', 'Tomorrow, as they drew it long ago', 4, 'comet', [92, 25, 0.86, 0.86, 3.5, 80], 'expert-eight',
+  special('cometine', 'Cometine', 'Tomorrow, as they drew it long ago', 4, 'comet', [67.9, 25, 0.86, 0.86, 3.5, 80], 'expert-eight',
     { id: 'padrush', name: 'Pad Rush', desc: 'Nitro pads fill the bar half as fast again', value: 1.5 }, ['#e6305a', '#ffd23f', '#3ec9ff', '#f4f7ff', '#5b3df5']),
-  special('mantelune', 'Mantelune', 'Treats the ground as a suggestion', 4, 'manta', [94, 25.5, 0.93, 0.91, 3.7, 82], 'corkscrew',
+  special('mantelune', 'Mantelune', 'Treats the ground as a suggestion', 4, 'manta', [68.9, 25.5, 0.93, 0.91, 3.7, 82], 'corkscrew',
     { id: 'airtime', name: 'Wingspan', desc: 'More control in the air and softer landings', value: 1.6 }, ['#5b3df5', '#1c8f8a', '#ff4f8b', '#f4f7ff', '#22264f']),
-  special('aurelion', 'Aurelion', 'The last light, and the fastest', 4, 'crown', [95, 26, 0.97, 0.96, 4, 88], 'crown-of-light',
+  special('aurelion', 'Aurelion', 'The last light, and the fastest', 4, 'crown', [69.4, 26, 0.97, 0.96, 4, 88], 'crown-of-light',
     { id: 'afterglow', name: 'Afterglow', desc: 'The nitro bar slowly refills by itself', value: 0.02 }, ['#ffb01f', '#f4f7ff', '#ff4f8b', '#22264f', '#3ec9ff']),
 ];
 
+// Results made under the speed limit (shared/limits.js) carry `rules: RULES`; results without the mark come from before it.
+// The two are never compared with each other.
+export const RULES = 2;
 export const STARTER_CAR = 'nibbin';
 // The taxi company lends this car for shifts, so nobody has to own it to play the taxi game.
 export const TAXI_CAR = 'marmocab';
@@ -83,8 +86,8 @@ export const MAX_UPGRADE_LEVEL = 4;
 
 // cost[] and effect[] are indexed by level-1. effect values are totals at that level, not increments.
 export const UPGRADES = {
-  engine: { id: 'engine', name: 'Engine', desc: 'Higher top speed and stronger acceleration',
-    levels: 4, cost: [800, 1700, 3200, 5600], effect: { topSpeed: [0.03, 0.06, 0.09, 0.12], accel: [0.05, 0.10, 0.15, 0.20] }, op: 'mul' },
+  engine: { id: 'engine', name: 'Engine', desc: 'Stronger acceleration and a little more top speed',
+    levels: 4, cost: [800, 1700, 3200, 5600], effect: { topSpeed: [0.015, 0.03, 0.045, 0.06], accel: [0.05, 0.10, 0.15, 0.20] }, op: 'mul' },
   tyres: { id: 'tyres', name: 'Tyres', desc: 'More grip and quicker turn-in',
     levels: 4, cost: [700, 1500, 2800, 4800], effect: { grip: [0.04, 0.08, 0.12, 0.16], handling: [0.03, 0.06, 0.09, 0.12] }, op: 'add' },
   nitro: { id: 'nitro', name: 'Nitro', desc: 'A full bar burns for longer',
@@ -205,7 +208,7 @@ export const TAXI_RANKS = [
 /** Index into TAXI_RANKS for a lifetime number of fares. */
 export const taxiRankFor = (totalFares) => TAXI_RANKS.findLastIndex((r) => totalFares >= r.fares);
 
-// Free-roam pay, in credits. Stars and finds pay once; repeats pay little, so roaming never outruns racing.
+// Free-roam pay, in credits. Stars and finds pay once; repeats pay little, so roaming never pays better than racing.
 export const ROAM_PAY = {
   star: 120, repeat: 20, collectible: 100, collectibleSet: 500, collectibleSetSize: 10,
   discover: { road: 25, place: 75, secret: 120, region: 150 },

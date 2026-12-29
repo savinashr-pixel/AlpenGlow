@@ -78,7 +78,7 @@ export const MORE = {
       peaks: [{ a: 0.3, r: 1300, h: 460, w: 300, horn: 0.4 }, { a: 1.2, r: 1350, h: 380, w: 260 }, { a: 2.3, r: 1350, h: 520, w: 330, horn: 0.6 }, { a: 3.6, r: 1350, h: 420, w: 280 }, { a: 4.9, r: 1350, h: 440, w: 300 }] },
     land: { base: 14, amp: 105, freq: 0.0062, ridge: 0.3, near: 10, far: 130, hill: 3, hillFreq: 0.02, inside: 0.75, steps: 8 },
     rockSlope: 0.5, rock: '#e4dace', strata: ['#f7f1e8', '#e2d8ca', '#ffffff', '#d4c8ba', '#eee6da'],
-    water: { mode: 'low', y: 5, deep: '#0f7a62', shallow: '#4fd0a4', foam: '#f4fff4' },
+    water: { mode: 'inside', y: 3.3, from: 7, deep: '#0f7a62', shallow: '#4fd0a4', foam: '#f4fff4' },
   },
   dunes: { // midnight sand
     sunAz: 1.75, sunEl: 0.32, sunI: 3.4, sky: 1.25, hemi: ['#7a88d8', '#5a5490'], fog: [140, 1400, 0.85], glow: 0.35, moon: 1,

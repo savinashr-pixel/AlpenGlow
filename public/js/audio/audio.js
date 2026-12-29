@@ -1,5 +1,6 @@
 // All sound is synthesised. Nothing is created until the first user gesture (unlock()).
 import { Music } from './music.js';
+import { MAX_SPEED } from '/shared/limits.js';
 
 const GEARS = [0, 0.16, 0.31, 0.48, 0.67, 0.86, 1.3];
 
@@ -56,9 +57,9 @@ export class AudioEngine {
     m.rival.connect(rf).connect(m.rg).connect(m.rp).connect(this.motor); m.rival.start();
     this.rpm = 0;
   }
-  startRace(def, state) { this.paused = false; this.#play(def.theme); if (this.music) this.music.intensity = 1; this.top = 90; this.setVolumes(this.vol); if (this.ctx) this.motor.gain.setTargetAtTime(1, this.ctx.currentTime, 0.2); void state; }
+  startRace(def, state) { this.paused = false; this.#play(def.theme); if (this.music) this.music.intensity = 1; this.top = MAX_SPEED; this.setVolumes(this.vol); if (this.ctx) this.motor.gain.setTargetAtTime(1, this.ctx.currentTime, 0.2); void state; }
   // ---------- free roam ----------
-  startRoam(mood) { this.paused = false; this.top = 90; this.setVolumes(this.vol); this.radio(mood); if (this.ctx) this.motor.gain.setTargetAtTime(1, this.ctx.currentTime, 0.2); }
+  startRoam(mood) { this.paused = false; this.top = MAX_SPEED; this.setVolumes(this.vol); this.radio(mood); if (this.ctx) this.motor.gain.setTargetAtTime(1, this.ctx.currentTime, 0.2); }
   radio(mood) { this.want = mood; if (!this.music) return; if (mood) { this.music.play(mood); this.music.intensity = 1; } else this.music.stop(); }
   // Warden siren: our own three-note rising call with a soft wobble, panned to where the car is. null switches it off.
   siren(at) {
@@ -118,7 +119,7 @@ export class AudioEngine {
     for (const { o, mul } of m.osc) o.frequency.setTargetAtTime(f * mul, t, 0.02);
     m.filter.frequency.setTargetAtTime(380 + this.rpm * 1500 + (me.nitroActive ? 1400 : 0), t, k);
     m.wind.g.gain.setTargetAtTime(0.12 * v * v, t, k); m.wind.b.frequency.setTargetAtTime(400 + v * 1300, t, k);
-    const slip = me.airborne ? 0 : Math.min(1, Math.abs(me.drift || 0) * 1.6);
+    const slip = me.airborne ? 0 : Math.min(1, Math.max(Math.abs(me.drift || 0) * 1.6, me.slip || 0));
     m.skid.g.gain.setTargetAtTime(me.offroad || slip < 0.12 ? 0 : slip * 0.16, t, k); m.skid.b.frequency.setTargetAtTime(1500 + slip * 900, t, k);
     m.dirt.g.gain.setTargetAtTime(me.offroad && !me.airborne ? 0.5 * Math.min(1, v * 2) : 0, t, k);
     m.boost.g.gain.setTargetAtTime(me.nitroActive ? 0.3 : 0, t, me.nitroActive ? 0.03 : 0.2); m.boost.b.frequency.setTargetAtTime(me.nitroActive ? 1500 : 500, t, 0.25);

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { TRACKS } from '../shared/tracks.js';
 import { CARS, UPGRADES, STARTER_CAR, effectiveStats } from '../shared/catalog.js';
 import { buildTrack } from '../shared/track.js';
+import { MAX_SPEED, helpedTop, softTop } from '../shared/limits.js';
 import { createRace } from '../public/js/physics/race.js';
 import { buildLimits, driftNitro } from '../public/js/physics/handling.js';
 import { createAutopilot } from '../public/js/physics/autopilot.js';
@@ -214,7 +215,7 @@ test('nitro: one bar, burns while held, keeps the rest, raises top speed', () =>
   const [plain, full] = top(() => false), [fast, empty] = top((s) => s > 9), [, part] = top((s) => s > 9 && s < 9.5);
   assert.equal(full, 0.5);
   assert.ok(plain > 70 && plain < 76, `top speed ${plain}`);
-  assert.ok(fast > plain * 1.08, `nitro ${fast} vs ${plain}`);
+  assert.ok(fast > plain * 1.06, `nitro ${fast} vs ${plain}`);
   assert.equal(empty, 0);
   assert.ok(Math.abs(part - (0.5 - 0.5 / S.nitro)) < 0.02, `half a second of a ${S.nitro} s bar leaves ${part}`);
 });
@@ -410,6 +411,100 @@ test('drift: a well-timed slide pays more than a short one', () => {
   const short = slide(50), good = slide(100);
   assert.ok(good > 0.6, `good ${good}`); assert.ok(good > short, `${good} > ${short}`);
   assert.ok(driftNitro(0.5) >= 0.03 && driftNitro(0.5) < 0.04 && driftNitro(1.4) > 0.05 && driftNitro(3) === 0.1, 'a little nitro, more for longer');
+});
+
+test('handbrake: missing means off, and off changes nothing', () => {
+  const run = (extra) => { const r = make(built[5], { seed: 3 }), ap = createAutopilot(r, S, { skill: 0.8 }); while (r.state.time < 40) r.step(1 / 60, { ...ap(), ...extra }); return JSON.stringify(r.state.cars.map((c) => [c.dist, c.d, c.speed, c.nitro])); };
+  assert.equal(run({}), run({ handbrake: false }));
+});
+
+test('handbrake: breaks loose at once, holds while pulled, is caught or let go, and slows a straight car less than the brake', () => {
+  const ring = flat(24, 95), dir = Math.sign(ring.curvatureAt(50));
+  const upTo = (v, t = ring) => { const r = make(t, { mode: 'timetrial', laps: 9 }); until(r, () => mine(r).speed > v, () => { const c = mine(r); return { ...go, steer: Math.max(-1, Math.min(1, -c.d * 0.3 + t.curvatureAt(c.s) * c.speed ** 2 * 0.0125)) }; }); return r; };
+  const slide = (after) => {
+    const r = upTo(50), ev = []; let first = null;
+    for (let i = 0; i < 150; i++) { r.step(1 / 60, i < 90 ? { ...go, steer: dir, handbrake: true } : after); ev.push(...r.state.events); if (mine(r).drifting && first === null) first = i; if (i === 89) assert.ok(mine(r).drifting && !mine(r).offroad && mine(r).handbrake, 'still sliding, still on the road'); }
+    return { first, ev, end: mine(r) };
+  };
+  const go1 = slide({ ...go, steer: 0 }), boost = go1.ev.find((e) => e.type === 'driftBoost');
+  assert.ok(go1.first <= 9, `loose after ${go1.first} frames`); assert.ok(boost && boost.time > 1.2 && boost.nitro > 0.05); assert.equal(go1.end.drifting, false);
+  const caught = slide({ ...go, steer: -dir, handbrake: true }); assert.ok(caught.ev.some((e) => e.type === 'driftBoost'), 'countersteer catches it with the lever still up');
+  const long = flat(24, 2000), stop = (inp) => { const r = upTo(50, long); for (let i = 0; i < 60; i++) r.step(1 / 60, inp); return mine(r).speed; };
+  const roll = stop(none), hand = stop({ ...go, handbrake: true }), foot = stop({ ...none, brake: 1 });
+  assert.ok(foot < hand - 8 && hand < roll - 8, `after 1 s: brake ${foot}, handbrake ${hand}, rolling ${roll}`);
+  const r = upTo(60, long); let paid = 0;
+  for (let i = 0; i < 600; i++) { r.step(1 / 60, { ...go, steer: Math.floor(i / 50) % 2 ? 1 : -1, handbrake: i % 50 > 5 }); paid += r.state.events.filter((e) => e.type === 'driftBoost').length; }
+  assert.equal(paid, 0, 'swerving along a straight earns nothing');
+});
+
+test('handbrake: a newcomer holds far more bends than with the brake, and good lap times move by about 2 % at most', () => {
+  // Same late on/off keys for both; the only difference is how the slide is asked for.
+  const slider = (r, t, how) => {
+    const q = []; let next = 0, inp = go, on = 0;
+    return () => {
+      const m = mine(r); if (r.state.time < next) return inp; next = r.state.time + 0.05;
+      let k = 0; for (let x = 0; x < m.speed * 0.35; x += 8) if (Math.abs(t.curvatureFor(m, x)) > Math.abs(k)) k = t.curvatureFor(m, x);
+      const e = -m.d - (q.length ? (m.d - q.at(-1).d) * 4 : 0), bend = Math.abs(k) > 0.0045 && !m.offroad, o = { d: m.d, steer: Math.abs(e) > 1.5 ? Math.sign(e) : 0, brake: Math.abs(m.d) > t.width / 2 - 1.5 && m.speed > 45 ? 1 : 0, handbrake: false };
+      on = bend ? on + 1 : 0;
+      if (bend && !o.brake) { if (m.d * Math.sign(k) < 3.5) o.steer = Math.sign(k); if (how === 'brake') o.brake = on > 2 && on < 7 ? 1 : 0; else o.handbrake = on > 2; }
+      q.push(o); const u = q.length > 4 ? q.shift() : q[0]; inp = { throttle: u.brake ? 0 : 1, brake: u.brake, steer: u.steer, handbrake: u.handbrake, nitro: false }; return inp;
+    };
+  };
+  const some = built.filter((_, i) => i % 4 === 0), stats = effectiveStats(STARTER_CAR, {}), solo = (t) => make(t, { mode: 'timetrial', laps: 1, player: { carId: STARTER_CAR, stats } });
+  const held = (how) => { let n = 0, ok = 0; for (const t of some) { const r = solo(t), a = slider(r, t, how); let b = null, run = 0; until(r, (s) => { const m = mine(r); if (Math.abs(t.curvatureFor(m)) > 0.0045 && !m.airborne) { b ||= { f: 0, best: 0, off: 0 }; b.f++; b.off += m.offroad; run = m.drifting ? run + 1 : 0; b.best = Math.max(b.best, run); } else { if (b && b.f >= 72) { n++; ok += b.best / b.f >= 0.6 && !b.off; } b = null; run = 0; } return s.allDone; }, a); } return ok / n; };
+  const brake = held('brake'), hand = held('hand'); assert.ok(hand > 0.45 && hand > brake * 2, `held: handbrake ${hand}, brake ${brake}`);
+  const time = (use) => { let sum = 0; for (const t of some) { const r = solo(t), ap = createAutopilot(r, stats, { skill: 0.8 }); until(r, (s) => s.allDone, () => { const m = mine(r), k = t.curvatureFor(m, 8), i = ap(); return { ...i, handbrake: use && ((Math.abs(k) > 0.0045 && i.steer * k > 0 && Math.abs(i.steer) > 0.22) || (m.drifting && Math.abs(k) > 0.003)) }; }); sum += r.result().totalTime; } return sum; };
+  const change = time(true) / time(false) - 1; assert.ok(Math.abs(change) < 0.022, `lap time ${(change * 100).toFixed(1)} %`);
+});
+
+test('relay: car and colour both change at every hand-over, three different models per team', () => {
+  const legs = [['nibbin', '#111111'], ['velisk', '#222222'], ['tarnhopper', undefined]].map(([carId, color]) => ({ carId, color, stats: effectiveStats(carId, {}) }));
+  for (const seed of [1, 2, 3]) {
+    const r = make(built[2], { mode: 'relay', seed, player: { ...legs[0], legs } }), ap = createAutopilot(r, S), seen = new Map();
+    until(r, (s) => {
+      for (const c of s.cars) { const l = seen.get(c.id) || seen.set(c.id, []).get(c.id); l[c.leg - 1] ||= [c.carId, c.color]; assert.deepEqual(l[c.leg - 1], [c.carId, c.color]); }
+      for (const e of s.events) if (e.type === 'handover') assert.equal(s.cars.find((c) => c.id === e.carId).carId, e.car);
+      return s.allDone;
+    }, ap);
+    for (const c of r.state.cars) assert.deepEqual(c.legs.map((l) => [l.carId, l.color]), seen.get(c.id), 'legs are announced from the start');
+    for (const [id, l] of seen) { assert.equal(new Set(l.map((x) => x[0])).size, 3, id); assert.ok(l.every((x) => /^#/.test(x[1])), id); }
+    assert.deepEqual(seen.get('player'), [['nibbin', '#111111'], ['velisk', '#222222'], ['tarnhopper', CARS.find((c) => c.id === 'tarnhopper').colors[0]]]);
+  }
+});
+
+test('speed limit: 83.3 m/s over the ground for every car, with everything helping, approached softly', () => {
+  for (let v = 40, was = 0; v < 160; v += 0.5) { const s = softTop(v); assert.ok(s > was && s < MAX_SPEED + 1e-9 && s <= v + 1e-9); was = s; }
+  assert.ok(Math.abs(softTop(79.6) - 79.6) < 0.02, 'no step at the knee');
+  const full = { engine: 4, tyres: 4, nitro: 4, tank: 4 }, top = (c, up) => effectiveStats(c, up).topSpeed;
+  assert.ok(CARS.every((c) => top(c, full) >= 55 && top(c, full) <= 74 && helpedTop(top(c, full), true, true, 1.5) < MAX_SPEED));
+  CARS.forEach((car, i) => {
+    const t = built[i % built.length], r = make(t, { mode: 'timetrial', laps: 1, player: { carId: car.id, stats: { ...effectiveStats(car, full), nitro: 8 } } }), a = createAutopilot(r, S, { skill: 1 }); let was = null;
+    until(r, (s) => { const c = mine(r); if (was && !s.events.length) assert.ok(Math.hypot(c.pos.x - was.x, c.pos.z - was.z) * 60 < MAX_SPEED + 0.6, `${car.id} on ${t.def.id}: ${c.speed}`); assert.ok(c.speed <= MAX_SPEED); was = { ...c.pos }; return s.allDone; }, () => ({ ...a(), nitro: true }));
+  });
+  // Even a car whose numbers ask for far more, on a legend grid.
+  const r = make(built[11], { difficulty: 'legend', player: { stats: { ...S, topSpeed: 130, accel: 45, nitro: 8 } } });
+  until(r, (s) => { for (const c of s.cars) assert.ok(c.speed <= MAX_SPEED); return s.time > 60; }, { ...go, nitro: true });
+});
+
+test('control: a newcomer in the fastest car, fully upgraded and burning nitro all the way, stays on all 24 roads', () => {
+  const stats = effectiveStats('aurelion', { engine: 4, tyres: 4, nitro: 4, tank: 4 }); let trips = 0;
+  for (const t of built) {
+    const r = make(t, { mode: 'timetrial', laps: 1, player: { carId: 'aurelion', stats } }), drive = novice(r, t); let was = false;
+    until(r, (s) => { const off = mine(r).offroad; trips += off && !was; was = off; return s.allDone; }, () => ({ ...drive(), nitro: true }));
+  }
+  assert.ok(trips <= 1, `${trips} trips off the road`);
+  // A clumsier one: keys fully on or off, 0.3 s late, holds the key too long in bends.
+  const clumsy = (r, t) => {
+    const seen = []; let key = 0, steer = 0, brake = 0, next = 0;
+    return () => {
+      const c = mine(r), now = r.state.time; seen.push([now, c.d, t.curvatureFor(c, c.speed * 0.45), c.speed, t.curvatureFor(c)]); while (seen.length > 1 && seen[0][0] < now - 0.3) seen.shift();
+      if (now >= next) { next = now + 0.12; const [, d, k, v, here] = seen[0], want = k * v * 0.75 - d * 0.09; key = want > 0.22 ? 1 : want < -0.22 ? -1 : 0; brake = Math.abs(here) * v * v > 62 ? 1 : 0; }
+      steer += Math.max(-0.108, Math.min(0.108, key - steer)); return { throttle: brake ? 0 : 1, brake, steer, nitro: Math.abs(key) < 0.5 && c.nitro > 0.3 };
+    };
+  };
+  let off = 0, all = 0;
+  for (const t of built) { const r = make(t, { mode: 'timetrial', laps: 1, player: { carId: 'aurelion', stats } }); until(r, (s) => { off += mine(r).offroad; all++; return s.allDone; }, clumsy(r, t)); }
+  assert.ok(off / all < 0.01, `clumsy newcomer off the road ${(100 * off / all).toFixed(1)} % of the time`);
 });
 
 test('crests: a sharp hump throws the car, and it lands back on the road', () => {

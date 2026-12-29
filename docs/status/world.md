@@ -8,4 +8,9 @@ VERSION 3.1 done: see-through gaps closed and checked by script (scratchpad worl
 Done: public/js/world/people.js (12 people, police, 5 moods, drivers).
 Done: drivers in all Valmora cars (instanced, within 60 m), passenger in the cab with live face, waiting and dropped-off people (roam-people.js), Warden posts, hide-outs, beacons, pursuit markers. setTaxi, setPursuit on the world.
 Close-ups: scratchpad world/closeups/{passenger-*,driver,rider-*}.jpg.
-In progress: checks in the real game, performance, dispose. Next: final looks, report.
+Done: checked in the real game (drive, taxi with rider and drop-off, football, both sides of the pursuit) at 60 fps; fog, sea and start point fixed; dispose leaves 0 geometries.
+Open: ui/roam/session.js must call world.setTaxi(A.taxi || null) each frame (asked in for-frontend.md); until then no rider shows in the cab and nobody at the drop-off.
+Next: only fixes from qa.
+VERSION 3.2 done and live (15:49, 29 Dec): `cockpit` camera (roam-cockpit.js, roam-camera.js; CAMERAS exported from roam.js), artist's interiors drawn in a second pass on layer 1, taxi rider beside you, patrol car, garage change; brake lights and rear smoke on `handbrake`. Files replaced are kept in scratchpad world/before32.
+Next: look again at all cars once artist's own interiors for them are drawn.
+3.3, my part, live 20:27 on 29 Dec: field of view, streaks and shake scale to LIMIT = 300/3.6 m/s (roam-camera.js); taxi rider in first person sits in the right fifth (people.js `near`, roam-people.js). All interiors seen in Valmora: patrol, cab and nine very different cars. Files replaced: scratchpad world/before33.

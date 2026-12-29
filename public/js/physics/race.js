@@ -1,6 +1,6 @@
 // Race rules and state. Runs in Node; deterministic for a seed and a sequence of step(dt, input) calls.
 import { TUNING, stepCar, buildLimits, roadHeight, shiftCar } from './handling.js';
-import { CARS, TAXI_CAR, RELAY_LOANERS } from '../../../shared/catalog.js';   // resolves to /shared/catalog.js in the browser too
+import { CARS, TAXI_CAR, RELAY_LOANERS, RULES } from '../../../shared/catalog.js';   // resolves to /shared/catalog.js in the browser too
 import { AI_LEVELS, makeDriver, bandPace, drive } from './ai.js';
 import { rulesFor, TEAMS } from './modes.js';
 import { readSkill, skillValue } from './skills.js';
@@ -10,6 +10,8 @@ const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
 const DEFAULT_FIELD = { championship: 19, quickrace: 19, elimination: 11, endurance: 15, duel: 1, timetrial: 0, virus: 11, relay: 5, checkpoint: 0, stunt: 7, lapdash: 11 };
 const DEFAULT_LAPS = { relay: 3, checkpoint: 2, stunt: 2, lapdash: 4 };
 const DEFAULT_STATS = { topSpeed: 72, accel: 18, handling: 0.6, grip: 0.6, nitro: 2.5, fuel: 60 };
+// How much of the player's upgrades the rivals match. The rest is the edge that upgrades buy.
+const UPGRADE_SHARE = { topSpeed: 0.3, accel: 0.6 };
 const FUEL_REF = 60, FUEL_PICKUP = 16;                 // litres
 const NAMES = ['Mika Vantor', 'Suri Okello', 'Bram Tesk', 'Ilse Marrow', 'Tavi Renn', 'Noor Halden', 'Pax Ondry', 'Greta Solvane',
   'Ruben Kask', 'Yuna Brisk', 'Dario Fenwick', 'Asta Lorn', 'Kofi Drummel', 'Lena Quarz', 'Otto Brandvik', 'Zadie Morrow',
@@ -50,7 +52,7 @@ export function createRace({ track, mode = 'quickrace', laps, difficulty = 'norm
   // Rivals are set against the car as bought, plus most of its upgrades, so upgrades give an edge without ending the contest.
   const base = CARS.find((c) => c.id === player.carId);
   const ref = { ...pStats };
-  if (base) for (const k of ['topSpeed', 'accel']) ref[k] = base.stats[k] + (pStats[k] - base.stats[k]) * 0.65;
+  if (base) for (const k of ['topSpeed', 'accel']) ref[k] = base.stats[k] + (pStats[k] - base.stats[k]) * UPGRADE_SHARE[k];
 
   let field = opponents;
   if (!Array.isArray(field)) {
@@ -75,7 +77,7 @@ export function createRace({ track, mode = 'quickrace', laps, difficulty = 'norm
   /** Put the numbers of a car (stats, look, skill) into a runner. Relay teams do this at every hand-over. */
   function fit(c, spec) {
     const st = cleanStats(spec.stats), own = CARS.find((k) => k.id === spec.carId);
-    c.carId = spec.carId ?? null; c.color = spec.color || c.color || '#ff6b35';
+    c.carId = spec.carId ?? null; c.color = spec.color || (c.color && own?.colors?.[0]) || c.color || '#ff6b35';
     c.top = st.topSpeed; c.accel = st.accel * 0.8; c.handling = st.handling; c.grip = st.grip; c.nitroDur = st.nitro;
     c.fuel = st.fuel * (c.fuelMax ? c.fuel / c.fuelMax : 1); c.fuelMax = st.fuel;
     c.burn = fuelMatters ? FUEL_REF / fuelRange : st.fuel / (raceDist * 1.9);
@@ -95,7 +97,7 @@ export function createRace({ track, mode = 'quickrace', laps, difficulty = 'norm
       dist: 0, d: 0, v: 0, vd: 0, y: 0, vy: 0, air: false, airT: 0, steer: 0, yaw: 0, slide: 0, lean: 0, nose: 0, squash: 0, bump: 0,
       br: null, q: 0, base: 0, cameIn: false, plan: null, took: new Set(), cutPaid: {}, cutClean: true, hop: false,
       ramp: null, rampU: 0, flight: null, spinDir: 0, spin: 0, spinRate: 0, touched: false,
-      drift: 0, driftT: 0, straightT: 0, lockT: 0, boostT: 0, draft: 0, draftIn: 0, hitCd: 0,
+      drift: 0, driftT: 0, straightT: 0, hand: false, handOn: false, handCd: 0, catchT: 0, bendT: 0, lockT: 0, boostT: 0, draft: 0, draftIn: 0, hitCd: 0,
       nitro: T.nitroStart, nitroOn: false, onPad: false, fuel: 0, lowWarned: false, coins: 0, offroad: false, scrub: 0,
       jumps: 0, rolls: 0, padMetres: 0, driftTotal: 0, bumps: 0,
       infected: false, ready: 0, cleanTime: 0, spread: 0, safe: 0, score: 0, combo: 0, comboUntil: 0, legs: null, leg: 1, legTimes: [], legStart: 0, cleanSwaps: 0, team: null,
@@ -119,7 +121,7 @@ export function createRace({ track, mode = 'quickrace', laps, difficulty = 'norm
     // Rivals follow the average of the three cars.
     const all = own.map((o) => cleanStats(o.stats));
     for (const k of ['topSpeed', 'accel']) {
-      ref[k] = own.reduce((sum, o, i) => { const c = CARS.find((x) => x.id === o.carId); return sum + (c ? c.stats[k] + (all[i][k] - c.stats[k]) * 0.65 : all[i][k]) / 3; }, 0);
+      ref[k] = own.reduce((sum, o, i) => { const c = CARS.find((x) => x.id === o.carId); return sum + (c ? c.stats[k] + (all[i][k] - c.stats[k]) * UPGRADE_SHARE[k] : all[i][k]) / 3; }, 0);
     }
   }
   const me = makeCar('player', player, true);
@@ -131,9 +133,20 @@ export function createRace({ track, mode = 'quickrace', laps, difficulty = 'norm
   const cars = [...rivals, me];
   if (mode === 'relay') {
     const shift = Math.floor(rng() * TEAMS.length);
+    // Three different models per team, so that every hand-over is a visible change of car.
+    const spare = CARS.filter((c) => c.id !== TAXI_CAR && !c.special && (!base || Math.abs(c.tier - base.tier) <= 1));
+    const threeCars = (i) => {
+      const legs = [field[i]], has = (id) => legs.some((l) => l.carId === id);
+      for (let j = 1; j < field.length && legs.length < 3; j++) { const o = field[(i + j) % field.length]; if (!has(o.carId)) legs.push(o); }
+      for (let j = 0; j < spare.length && legs.length < 3; j++) {
+        const c = spare[(i * 3 + j) % spare.length]; if (!has(c.id)) legs.push({ carId: c.id, color: c.colors?.[i % c.colors.length], stats: { ...c.stats, topSpeed: ref.topSpeed, accel: ref.accel } });
+      }
+      while (legs.length < 3) legs.push(legs[0]);
+      return legs;
+    };
     me.legs = player.legs; me.team = player.team || 'Your team';
     rivals.forEach((c, i) => {
-      c.team = field[i].team || TEAMS[(shift + i) % TEAMS.length]; c.legs = [field[i], field[(i + 1) % field.length], field[(i + 2) % field.length]];
+      c.team = field[i].team || TEAMS[(shift + i) % TEAMS.length]; c.legs = threeCars(i);
     });
   }
 
@@ -145,6 +158,8 @@ export function createRace({ track, mode = 'quickrace', laps, difficulty = 'norm
     c.y = track.heightAt(c.dist); c.place = i + 1; save(c);
   });
 
+  // Every leg's car is known from the start, so the scene can build them all while loading.
+  const legLooks = new Map(cars.filter((c) => c.legs).map((c) => [c, c.legs.map((l) => ({ carId: l.carId, color: l.color || CARS.find((k) => k.id === l.carId)?.colors?.[0] || '#ff6b35' }))]));
   const env = { track, wet: WET[track.def?.weather] ?? 1, level, limits: buildLimits(track) };
   // Fuel cans exist in endurance only. Elsewhere they stay in the list, inactive, so indexes match track.pickups.
   const onRoad = (p) => p.type !== 'fuel' || fuelMatters;
@@ -380,11 +395,12 @@ export function createRace({ track, mode = 'quickrace', laps, difficulty = 'norm
       o.spin = c.spin >= p.spin ? mix(p.spin, c.spin) * c.spinDir : 0;
       o.roll = -Math.asin(clamp(q.right.y, -1, 1)) + c.lean + o.spin;
       o.speed = mix(p.v, c.v); o.steer = c.steer; o.drift = clamp(c.slide / 0.46, -1, 1);
-      o.nitro = c.nitro; o.nitroActive = c.nitroOn; o.nitroDuration = c.nitroDur; o.onPad = c.onPad; o.drifting = c.drift !== 0; o.driftTime = c.driftT; o.slip = c.scrub; o.shield = c.shield;
+      o.nitro = c.nitro; o.nitroActive = c.nitroOn; o.nitroDuration = c.nitroDur; o.onPad = c.onPad; o.drifting = c.drift !== 0; o.driftTime = c.driftT; o.handbrake = c.handOn; o.slip = c.scrub; o.shield = c.shield;
       o.boost = c.boostT > 0; o.slipstream = c.draft; o.fuel = c.fuel; o.fuelMax = c.fuelMax; o.coins = c.coins;
       o.offroad = c.offroad; o.place = c.place; o.finished = c.finished; o.eliminated = c.eliminated;
       o.lapTimes = c.lapTimes; o.bestLap = c.bestLap; o.currentLapTime = running(c) ? ctx.time - c.lapStart : 0;
       o.totalTime = running(c) ? ctx.time : c.totalTime;
+      if (c.legs) o.legs = legLooks.get(c);
       if (rules.publish) rules.publish(g, c, o);
     }
   }
@@ -405,7 +421,7 @@ export function createRace({ track, mode = 'quickrace', laps, difficulty = 'norm
       totalTime: running(c) ? ctx.time + Math.max(0, raceDist - c.dist) / Math.max(20, c.top * 0.8) : c.totalTime,
     }));
     const r = {
-      trackId: track.def?.id, mode, difficulty: diffId, carId: me.carId, position: me.place, totalCars: cars.length,
+      rules: RULES, trackId: track.def?.id, mode, difficulty: diffId, carId: me.carId, position: me.place, totalCars: cars.length,
       totalTime: running(me) ? ctx.time : me.totalTime, bestLap: me.bestLap, lapTimes: me.lapTimes.slice(), coins: me.coins,
       allCoins: coinTotal > 0 && me.coins >= coinTotal, finished: me.finished, standings,
     };
@@ -419,7 +435,7 @@ export function createRace({ track, mode = 'quickrace', laps, difficulty = 'norm
   const g = {
     cars, me, ctx, state, track, laps, L, ref, refLap, level, rng, diffId, timeLimit, fit, finish, endAll, retire, running,
     emit: (type, c, extra) => push(type, c, extra), wet: env.wet, // Stunt points of rivals: more on higher levels, less in fast cars, which fly and slide further by themselves.
-    style: ({ beginner: 0.35, easy: 0.55, normal: 0.8, hard: 0.95, expert: 1.08, legend: 1.22 }[diffId] ?? 0.8) * Math.min(1, (66 / ref.topSpeed) ** 0.9),
+    style: ({ beginner: 0.35, easy: 0.55, normal: 0.8, hard: 0.92, expert: 1.02, legend: 1.15 }[diffId] ?? 0.8) * Math.min(1, (55 / ref.topSpeed) ** 0.9),
   };
   if (rules.init) rules.init(g);
 

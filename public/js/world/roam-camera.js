@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { clamp, lerp } from './util.js';
 
+export const LIMIT = 300 / 3.6; // the speed limit for every car, m/s: field of view, streaks and shake are scaled to it
 const WATER = 0, wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const MODES = { chase: { dist: 7.6, h: 2.95, look: 11, lookH: 1.15, fov: 63 }, close: { dist: 5.3, h: 2.05, look: 12, lookH: 1.15, fov: 68 }, hood: { dist: -0.35, h: 1.32, look: 22, lookH: 0.95, fov: 72 } };
 
@@ -34,7 +35,18 @@ export function createRoamCamera(map) {
     if (!hood) { const r = clear(c.pos.x, c.pos.z, ex, ez, 3); reach = r < reach ? r : Math.min(r, reach + dt * 1.2); dist *= Math.max(0.3, reach); h += (1 - reach) * 1.1; }
     cam.position.set(c.pos.x - sx * dist, y + h - grade * dist * 0.75, c.pos.z - cz * dist);
     cam.position.y = Math.max(cam.position.y, floor(cam.position.x, cam.position.z) + (hood ? 0.95 : 1.15)); if (vault(c.pos.x, c.pos.z)) cam.position.y = Math.min(cam.position.y, c.pos.y + 4.6);
-    at.set(c.pos.x + sx * m.look, y + m.lookH + grade * m.look * 0.8, c.pos.z + cz * m.look); cam.up.set(0, 1, 0); cam.lookAt(at); if (hood) cam.rotateZ((c.roll || 0) * 0.6); fit(m.fov + clamp(c.speed / 95) * 13 + kick * 9);
+    at.set(c.pos.x + sx * m.look, y + m.lookH + grade * m.look * 0.8, c.pos.z + cz * m.look); cam.up.set(0, 1, 0); cam.lookAt(at); if (hood) cam.rotateZ((c.roll || 0) * 0.6); fit(m.fov + clamp(c.speed / LIMIT) * 13 + kick * 9);
+  }
+  // from the driver's seat. The car's frame is eased: hills tilt the view gently, and in a barrel roll the horizon leans only a little.
+  // `frame` is that eased frame; whatever belongs to the car's inside is drawn in it, so the cabin never swims against the eyes.
+  const frame = { matrix: new THREE.Matrix4(), pos: new THREE.Vector3(), q: new THREE.Quaternion() }, eye = new THREE.Vector3(0.34, 1.05, -0.1), e = new THREE.Euler(0, 0, 0, 'YXZ'), q2 = new THREE.Quaternion(), one = new THREE.Vector3(1, 1, 1); let pit = 0, rol = 0, aside = 0, turn = 0, room = 0, wide = 0, look = 0, head = 0, surge = 0, was = 0, steady = 0;
+  function cockpit(c, dt) {
+    const f = (r) => 1 - Math.exp(-dt * r), rr = wrap(c.roll || 0), pp = wrap(c.pitch || 0), air = c.airborne ? 1 : 0; steady += (air - steady) * f(air ? 8 : 3);
+    const wantR = Math.abs(rr) > 1.2 ? 0 : 0.42 * Math.tanh(rr / 0.5) * (1 - steady * 0.6), wantP = 0.5 * Math.tanh(pp / 0.5) * (1 - steady * 0.35), course = c.course ?? c.heading, slip = Math.abs(c.speed) > 6 && c.speed > 0 ? clamp(wrap(course - c.heading), -0.5, 0.5) : 0;
+    if (snap) { pit = wantP; rol = wantR; head = c.heading; look = 0; y = c.pos.y; surge = 0; was = c.speed || 0; } else { pit += (wantP - pit) * f(9); rol += (wantR - rol) * f(5); head += wrap(c.heading - head) * f(26); look += (slip * 0.6 - (c.steer || 0) * 0.11 - look) * f(4); y = clamp(lerp(c.pos.y, y, Math.exp(-dt * 24)), c.pos.y - 0.12, c.pos.y + 0.12); }
+    turn += (aside - turn) * f(2.5); wide += (room - wide) * f(2.5); const acc = dt > 0 ? clamp(((c.speed || 0) - was) / dt / 40, -1, 1) : 0; was = c.speed || 0; surge += (acc - surge) * f(3); // the head sways a couple of centimetres
+    frame.pos.set(c.pos.x, y, c.pos.z); frame.q.setFromEuler(e.set(-pit, head, rol)); frame.matrix.compose(frame.pos, frame.q, one);
+    cam.position.set(eye.x + (c.steer || 0) * 0.012, eye.y - Math.abs(surge) * 0.006, eye.z - surge * 0.025).applyMatrix4(frame.matrix); cam.quaternion.copy(frame.q).multiply(q2.setFromEuler(e.set(-0.1, Math.PI + look + turn, 0))); fit(72 + wide + clamp(c.speed / LIMIT) * 7 + kick * 4);
   }
   function orbit(c, a, pitch, dist, h, fov, roll) {
     const k = Math.cos(pitch) * dist, dx = Math.sin(a) * k, dz = Math.cos(a) * k; let r = clear(c.pos.x, c.pos.z, c.pos.x + dx, c.pos.z + dz, h + Math.sin(pitch) * dist); const roof = vault(c.pos.x, c.pos.z);
@@ -45,14 +57,14 @@ export function createRoamCamera(map) {
     cam.position.set(x, y, z); at.set(c.pos.x, c.pos.y + Math.max(0.6, h * 0.8), c.pos.z); cam.up.set(0, 1, 0); cam.lookAt(at); if (roll) cam.rotateZ(roll); fit(fov);
   }
   return {
-    camera: cam, get mode() { return photo ? 'photo' : mode; },
-    setMode(m) { if (m === 'cinematic' || MODES[m]) { mode = m; snap = true; } }, setPhoto(p) { photo = p; snap = true; }, snap() { snap = true; },
+    camera: cam, get mode() { return photo ? 'photo' : mode; }, frame, setEye(v, guest = false) { eye.set(v.x, v.y, v.z - (guest ? 0.13 : 0)); aside = guest ? -Math.sign(v.x) * 0.14 : 0; room = guest ? 6 + clamp((1.6 - cam.aspect) * 25, 0, 8) : 0; }, // with a passenger the view opens a little to their side
+    setMode(m) { if (m === 'cinematic' || m === 'cockpit' || MODES[m]) { mode = m; snap = true; } }, setPhoto(p) { photo = p; snap = true; }, snap() { snap = true; },
     kick(v) { shake = Math.min(1, shake + v); },
     update(c, dt) {
       t += dt; kick += ((c.nitroActive ? 1 : c.boost ? 0.4 : 0) - kick) * (1 - Math.exp(-dt * 5));
       if (photo) { orbit(c, c.heading + (photo.yaw ?? 2.6), photo.pitch ?? 0.18, photo.dist ?? 8, photo.height ?? 1, photo.fov ?? 45, photo.roll || 0); cam.updateMatrixWorld(); return; }
-      if (mode === 'cinematic') orbit(c, c.heading + 2.4 + Math.sin(t * 0.13) * 1.5, 0.2 + 0.12 * Math.sin(t * 0.21), 13 + 5 * Math.sin(t * 0.17), 1, 48, 0); else chase(c, dt, MODES[mode], mode === 'hood');
-      snap = false; shake *= Math.exp(-dt * 5.5); const a = shake * 0.22 + (mode === 'cinematic' ? 0 : kick * 0.018 + (c.offroad && !c.airborne ? clamp(Math.abs(c.speed) / 50) * 0.03 : 0));
+      if (mode === 'cinematic') orbit(c, c.heading + 2.4 + Math.sin(t * 0.13) * 1.5, 0.2 + 0.12 * Math.sin(t * 0.21), 13 + 5 * Math.sin(t * 0.17), 1, 48, 0); else if (mode === 'cockpit') cockpit(c, dt); else chase(c, dt, MODES[mode], mode === 'hood');
+      snap = false; shake *= Math.exp(-dt * 5.5); const a = shake * 0.22 + (mode === 'cinematic' ? 0 : kick * 0.018 + (c.offroad && !c.airborne ? clamp(Math.abs(c.speed) / (LIMIT * 0.55)) * 0.03 : 0)) * (mode === 'cockpit' ? 0.3 : 1);
       if (a > 0.002 && dt > 0) { cam.position.x += Math.sin(t * 47) * a * 0.6; cam.position.y += Math.sin(t * 61 + 1) * a; cam.rotateZ(Math.sin(t * 39) * a * 0.05); }
       cam.updateMatrixWorld();
     },

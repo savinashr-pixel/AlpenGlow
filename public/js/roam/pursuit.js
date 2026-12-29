@@ -1,5 +1,6 @@
 // Cops and robbers in Valmora: the Road Wardens against the Magpies, on either side, against the clock.
 // Cars wear down with contact or are boxed in until they roll to a stop. Nobody is hurt and nothing is fired.
+import { MAX_SPEED } from '../../../shared/limits.js';
 import { createPilot } from './pilot.js';
 import { collideCars } from '../physics/ball.js';
 import { CARS } from '../../../shared/catalog.js';
@@ -7,7 +8,7 @@ import { clamp, mulberry, pick, wrap } from './util.js';
 
 export const FORCES = { cop: { name: 'Valmora Road Wardens', short: 'Wardens', color: '#5aa9ff' }, robber: { name: 'The Magpies', short: 'Magpies', color: '#ffb52e' } };
 export const PURSUIT_RULES = {
-  cop: ['Stop every Magpie before the clock runs out.', 'Bump them to wear them down, or box them in until they give up.', 'Their last known place is on the map. It is updated when you see them, and by radio every few seconds.',
+  cop: ['Stop every Magpie before the clock runs out.', 'Bump them to wear them down, stay right on their tail, or box them in until they give up.', 'Their last known place is on the map. It is updated when you see them, and by radio every few seconds.',
     'Far from you they drive calmly. Come closer and they run.', 'Stopping them all with time to spare earns more stars.'],
   robber: ['Stay free until the clock runs out.', 'Every bump from a Warden wears your car down. Standing still beside one ends it, and beside two it ends quickly.', 'Break the line of sight behind hills, buildings and corners. After a while they lose you and start to search.',
     'Do not hide too long in one spot: somebody will phone it in.', 'Out of sight your car recovers a little. A car in good shape at the end earns more stars.'],
@@ -20,20 +21,20 @@ export const PURSUIT_LEVELS = {
   beginner: { top: 0.74, pace: 0.5, sight: 95, memory: 4, radio: 24, error: 150, hurt: 0.5, box: 4.5, flee: 0.62, nerve: 0.6, notice: 90, time: 90, per: 60, hold: 100 },
   easy: { top: 0.8, pace: 0.6, sight: 115, memory: 5, radio: 21, error: 130, hurt: 0.65, box: 4, flee: 0.7, nerve: 0.75, notice: 110, time: 85, per: 55, hold: 115 },
   normal: { top: 0.86, pace: 0.7, sight: 135, memory: 6, radio: 18, error: 110, hurt: 0.8, box: 3.4, flee: 0.77, nerve: 0.9, notice: 130, time: 80, per: 50, hold: 130 },
-  hard: { top: 0.92, pace: 0.82, sight: 155, memory: 7.5, radio: 16, error: 90, hurt: 0.95, box: 3, flee: 0.84, nerve: 1.05, notice: 150, time: 75, per: 46, hold: 145 },
-  expert: { top: 0.97, pace: 0.92, sight: 175, memory: 9, radio: 14, error: 70, hurt: 1.05, box: 2.6, flee: 0.9, nerve: 1.2, notice: 170, time: 72, per: 43, hold: 160 },
-  legend: { top: 0.99, pace: 1, sight: 195, memory: 10, radio: 12, error: 55, hurt: 1.02, box: 2.3, flee: 0.93, nerve: 1.25, notice: 190, time: 72, per: 45, hold: 170 },
+  hard: { top: 0.92, pace: 0.82, sight: 155, memory: 7.5, radio: 16, error: 90, hurt: 0.95, box: 3, flee: 0.85, nerve: 1.2, notice: 150, time: 75, per: 46, hold: 145 },
+  expert: { top: 0.97, pace: 0.92, sight: 175, memory: 9, radio: 14, error: 70, hurt: 1.05, box: 2.6, flee: 0.92, nerve: 1.38, notice: 170, time: 72, per: 43, hold: 160 },
+  legend: { top: 0.99, pace: 1, sight: 195, memory: 10, radio: 12, error: 55, hurt: 1.02, box: 2.3, flee: 0.95, nerve: 1.5, notice: 190, time: 72, per: 45, hold: 170 },
 };
 const WARDENS = ['Warden Holm', 'Warden Birk', 'Warden Aster', 'Warden Pine', 'Warden Slate', 'Warden Lark'], MAGPIES = ['Quick Tansy', 'Uncle Gravel', 'The Twins', 'Velvet Joss', 'Penny Swift', 'Old Buttons'];
-const H = 1 / 120, MAX_SCORE = 3600, POLICE_BODY = 'gt';
+const H = 1 / 120, MAX_SCORE = 3600, POLICE_BODY = 'patrol';
 const quiet = () => {};
 const gap = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
 export function createPursuit({ map, net, nav, roam, traffic, side = 'robber', count = 2, difficulty = 'normal', site = null, player = {}, seed = 1 }) {
   side = side === 'cop' ? 'cop' : 'robber'; count = clamp(Math.round(count) || 1, 1, 6); if (!PURSUIT_LEVELS[difficulty]) difficulty = 'normal';
   const base = PURSUIT_LEVELS[difficulty], crowd = 1 + 0.3 * (count - 1), L = { ...base, hurt: base.hurt / crowd, box: base.box * (1 + 0.12 * (count - 1)) }, rng = mulberry(seed ^ 0xc0b5), police = side === 'robber', me = roam.vehicle.c, nodes = [...net.nodes.values()], near = [], engines = [], units = [];
-  const own = player.stats || CARS.find((c) => c.id === player.carId)?.stats || {}, f = police ? L.top : L.flee, stats = { topSpeed: (own.topSpeed ?? 70) * f, accel: (own.accel ?? 18) * (0.62 + 0.38 * f), handling: 0.75, grip: police ? 0.68 : 0.6, nitro: 2.5 };
-  const total = police ? L.hold : L.time + L.per * count, names = [...(police ? WARDENS : MAGPIES)], looks = CARS.filter((c) => !c.special && !['cab', 'van'].includes(c.body)), mine = { id: 'player', name: 'You', role: side, isPlayer: true, state: 'free', worn: 0, seen: true, x: 0, z: 0, heading: 0 };
+  const own = player.stats || CARS.find((c) => c.id === player.carId)?.stats || {}, f = police ? L.top : L.flee, stats = { topSpeed: (own.topSpeed ?? 62) * f, accel: (own.accel ?? 18) * (0.62 + 0.38 * f), handling: 0.75, grip: police ? 0.68 : 0.6, nitro: 2.5 };
+  const total = police ? L.hold : L.time + L.per * count, names = [...(police ? WARDENS : MAGPIES)], looks = CARS.filter((c) => !c.special && !['cab', 'van'].includes(c.body)), mine = { id: 'player', name: 'You', role: side, isPlayer: true, state: 'free', mode: 'player', police: side === 'cop', siren: false, lights: side === 'cop', worn: 0, seen: true, x: 0, z: 0, heading: 0 };
   const state = { phase: 'countdown', countdown: 3.5, timeLeft: total, timeTotal: total, side, difficulty, caught: 0, total: police ? 1 : count, force: FORCES.cop, crew: FORCES.robber, units: [mine], targetId: null, worn: 0, boxed: 0, sight: police ? 1 : 0, status: police ? 'seen' : 'clear', hidden: false, lastSeen: null, search: null,
     hideouts: map.ROAM.sites.filter((s) => s.type === 'pursuit' && s.side === 'robber').map(({ id, name, x, z }) => ({ id, name, x, z })), bonus: 0, score: 0, summary: null, siteId: site?.id ?? null };
   const known = { x: 0, z: 0, vx: 0, vz: 0, age: 0 }, rest = { x: 0, z: 0, t: 0 }, tmp = {}; let elapsed = 0, freeT = 0, radioT = L.radio, tick = 0, wasHidden = false, escapes = 0, hold = null, bumpT = -9, boxSaid = false;
@@ -80,6 +81,7 @@ export function createPursuit({ map, net, nav, roam, traffic, side = 'robber', c
     if (!s) { const n = nodes.filter((o) => gap(o, hold) > 200).sort((a, b) => gap(a, hold) - gap(b, hold))[i * 2]; s = { x: n.x, z: n.z, h: 0 }; }
     u.pilot.place(s.x, s.z, s.h); u.last.x = s.x; u.last.z = s.z; units.push(u); engines.push(u.pilot.car); publish(u); state.units.push(u);
   }
+  state.cars = state.units;
   function publish(u) {
     const k = u.pilot.car.c; u.pos.x = u.x = k.x; u.pos.y = k.y; u.pos.z = u.z = k.z; u.heading = wrap(k.course + k.slide); u.pitch = k.pitch + k.nose; u.roll = k.roll + k.lean; u.speed = k.v; u.steer = k.steer; u.drift = clamp(-k.slide / 0.54, -1, 1);
     u.vx = Math.sin(k.course) * k.v + k.bx; u.vz = Math.cos(k.course) * k.v + k.bz; u.braking = u.pilot.inp.brake > 0.3; u.nitroActive = !!k.nitroOn;
@@ -138,7 +140,8 @@ export function createPursuit({ map, net, nav, roam, traffic, side = 'robber', c
       if (d < 60) max = Math.abs(me.v) + (d > 14 ? 13 : 6 + 9 * L.pace);                                    // close in, do not ram at full speed
       if (elapsed < bumpT + 1.3 && d < 12) max = Math.max(0, Math.abs(me.v) - 4);                          // after a bump: give the player a moment
     }
-    k.top = stats.topSpeed * (d > 230 && !u.view ? 1.18 : 1); return u.pilot.drive(dt, u.goal, { direct, max, nitro, others });
+    // Catches up while out of sight, but never past the speed limit.
+    k.top = Math.min(MAX_SPEED, stats.topSpeed * (d > 230 && !u.view ? 1.18 : 1)); return u.pilot.drive(dt, u.goal, { direct, max, nitro, others });
   }
 
   // ------------------------------------------------------------------ magpies on the run
@@ -203,6 +206,7 @@ export function createPursuit({ map, net, nav, roam, traffic, side = 'robber', c
       if (n !== was && n > 0 && n <= 3) emit.sound('tick'); if (S.countdown > 0) return; S.phase = 'running'; emit.sound('siren'); emit.message(side === 'cop' ? 'Go get them' : 'Run', 'big');
     }
     const live = S.phase === 'running'; if (live) elapsed += dt;
+    mine.siren = live && side === 'cop';
     if (live) for (const e of physics) if (e.type === 'collision' && e.otherId) contact(e, emit);
     const others = traffic.cars;
     if (live && police) chaseBrain(dt, emit);
@@ -228,7 +232,8 @@ export function createPursuit({ map, net, nav, roam, traffic, side = 'robber', c
     } else {
       let near1 = null, nd = 1e9;
       for (const u of units) if (u.state !== 'caught') {
-        const d = gap(u, me); if (d < nd) { nd = d; near1 = u; } u.boxed = clamp(u.boxed + (d < 8 && Math.abs(u.speed) < 4 ? dt / 2.6 : -dt * 0.5), 0, 1); if (u.boxed > 0.2) u.state = 'boxed';
+        const d = gap(u, me); if (d < nd) { nd = d; near1 = u; } u.boxed = clamp(u.boxed + (d < 8 && Math.abs(u.speed) < 4 ? dt / 2.6 : -dt * 0.5), 0, 1); if (d < 15 && Math.abs(u.speed) > 6) u.worn = Math.min(1, u.worn + (0.04 * dt) / L.nerve);              // someone right on your tail is tiring
+        if (u.boxed > 0.2) u.state = 'boxed';
         if (u.worn >= 1 || u.boxed >= 1) { catchUnit(u, emit); if (S.phase === 'done') return; }
       }
       S.targetId = near1?.id ?? null;

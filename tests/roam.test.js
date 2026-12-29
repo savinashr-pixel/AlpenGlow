@@ -2,7 +2,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as map from '../shared/roam/map.js';
-import { CARS } from '../shared/catalog.js';
+import { CARS, RULES, effectiveStats } from '../shared/catalog.js';
+import { MAX_SPEED } from '../shared/limits.js';
 import { createRoam } from '../public/js/physics/roam.js';
 import { createActivities } from '../public/js/roam/index.js';
 import { createFakeMap } from '../public/js/roam/fakemap.js';
@@ -211,6 +212,24 @@ test('cops and robbers: hiding works, but not for ever in one spot', () => {
     for (const e of v.step()) { if (e.type === 'pursuit' && e.kind === 'hidden') hid = i / 60; if (e.type === 'pursuit' && e.kind === 'hint') tip = i / 60; }
   }
   assert.ok(hid > 3 && hid < 14, `lost after ${hid} s`); assert.ok(tip > hid + 8, `tip at ${tip}`); assert.equal(S.status, 'hidden'); assert.ok(S.bonus >= 100); assert.ok(far(S.search, v.P.pos) <= PURSUIT_LEVELS.normal.error + 1);
+});
+
+test('nothing in Valmora goes faster than 300 km/h, helped or not', () => {
+  const car = CARS.reduce((a, c) => (c.stats.topSpeed > a.stats.topSpeed ? c : a)), stats = effectiveStats(car, { engine: 4, tyres: 4, nitro: 4, tank: 4 });
+  for (const [id, opts] of [['rc-lake', {}], ['pursuit', { side: 'robber', count: 6 }], ['pursuit', { side: 'cop', count: 4 }], ['football', { size: 3 }]]) {
+    const roam = createRoam({ map, player: { carId: car.id, stats }, seed: 2 }), act = createActivities({ map, roam, seed: 2, difficulty: 'legend' }); assert.ok(act.start(id, { ...opts, difficulty: 'legend' }).ok); let top = 0;
+    for (let i = 0; i < 60 * 70; i++) { roam.vehicle.c.nitro = 1; roam.step(DT, { throttle: 1, nitro: true, steer: Math.sin(i / 200) * 0.05 }); act.step(DT); top = Math.max(top, Math.abs(roam.state.player.speed), ...roam.state.traffic.map((c) => Math.abs(c.speed))); }
+    assert.ok(top <= MAX_SPEED + 0.01, `${id}: ${(top * 3.6).toFixed(0)} km/h`); act.dispose();
+  }
+});
+
+test('results carry the rules mark, and bests from before the speed limit do not stand in the way', () => {
+  const trap = ROAM.sites.find((s) => s.type === 'speedtrap'), run = (rules) => {
+    const v = visit({ traffic: 0, profile: { roam: { sites: { [trap.id]: { stars: 2, best: 88, ...(rules ? { rules } : {}) } }, collectibles: [], discovered: [] } } }); let r = null;
+    v.roam.teleport(trap.x - Math.sin(trap.heading) * 25, trap.z - Math.cos(trap.heading) * 25, trap.heading); v.roam.vehicle.c.v = 42; for (let i = 0; i < 90; i++) for (const e of v.step({ throttle: 0.5 })) if (e.type === 'result' && e.result.id === trap.id) r = e.result;
+    assert.equal(v.act.sites.stars.get(trap.id), 2); return r;
+  };
+  const r = run(); assert.ok(r, 'an old best blocks the new one'); assert.equal(r.rules, RULES); assert.equal(run(RULES), null);
 });
 
 test('every scored site has three rising targets', () => { const S = createSites({ map, net }); for (const s of ROAM.sites) if (['speedtrap', 'driftzone', 'jump'].includes(s.type)) { const t = S.defs.get(s.id)?.targets; assert.ok(t && t[0] > 0 && t[0] < t[1] && t[1] < t[2], s.id); } });

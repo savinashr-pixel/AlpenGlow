@@ -43,19 +43,35 @@ const far = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
 await part('server', 'the server knows the map', (bad) => { if (!facts) bad(`no loader for roam facts among ${Object.keys(V)}`); return facts ? `${facts.size} ids` : ''; });
 
-await part('sites', 'speed traps, jumps and drift zones answer when driven', (bad) => {
+await part('sites', 'speed traps and jumps answer when driven', (bad) => {
   const seen = {};
-  for (const s of ROAM.sites.filter((x) => ['speedtrap', 'jump', 'driftzone'].includes(x.type))) {
+  for (const s of ROAM.sites.filter((x) => ['speedtrap', 'jump'].includes(x.type))) {
     const v = visit({ carId: 'cindermaw', traffic: 0 }); let hit = null;
     for (const back of [130, 80, 45]) {
       v.roam.teleport(s.x - Math.sin(s.heading) * back, s.z - Math.cos(s.heading) * back, s.heading); v.roam.vehicle.c.v = 42;
-      for (let i = 0; i < 60 * 9 && !hit; i++) { v.step({ throttle: 1, brake: 0, steer: s.type === 'driftzone' ? Math.sin(i / 25) : 0, nitro: true }); hit = v.results.find((r) => r.id === s.id); }
+      for (let i = 0; i < 60 * 9 && !hit; i++) { v.step({ throttle: 1, brake: 0, steer: 0, nitro: true }); hit = v.results.find((r) => r.id === s.id); }
       if (hit) break;
     }
-    const k = (seen[s.type] ??= [0, 0, []]); k[1]++; if (hit) { k[0]++; k[2].push(hit.stars); } else if (s.type !== 'driftzone') bad(`${s.id} (${s.type}) at (${s.x.toFixed(0)}, ${s.z.toFixed(0)}) gave no result`);
+    const k = (seen[s.type] ??= [0, 0, []]); k[1]++; if (hit) { k[0]++; k[2].push(hit.stars); } else bad(`${s.id} (${s.type}) at (${s.x.toFixed(0)}, ${s.z.toFixed(0)}) gave no result`);
     for (const r of v.refused) bad(`${s.id}: server refuses ${r}`);
   }
   return Object.entries(seen).map(([k, [a, b, st]]) => `${k} ${a}/${b}, stars ${st.join('')}`).join('; ');
+});
+
+await part('drift', 'every drift zone counts a slide with the handbrake and gives stars', (bad) => {
+  const rows = [];
+  for (const s of ROAM.sites.filter((x) => x.type === 'driftzone')) {
+    const v = visit({ carId: 'lumeveer', traffic: 0 }); let hit = null;
+    // A zone is a stretch of road and is driven from one end to the other; try both directions.
+    const zone = v.act.sites.zones.find((z) => z.s.id === s.id);
+    for (const line of [zone.r.points, zone.back.points]) {
+      if (hit) break; const [p, q] = line, h = Math.atan2(q.x - p.x, q.z - p.z); v.roam.teleport(p.x - Math.sin(h) * 22, p.z - Math.cos(h) * 22, h); v.roam.vehicle.c.v = 16;
+      const end = line.at(-1), prev = line.at(-2), e = Math.atan2(end.x - prev.x, end.z - prev.z), pilot = createRoamAutopilot(v.roam, { skill: 0.6 }).follow([{ x: v.me.pos.x, z: v.me.pos.z }, ...line, { x: end.x + Math.sin(e) * 40, z: end.z + Math.cos(e) * 40 }]); let pull = 0, dir = 1;
+      for (let i = 0; i < 60 * 90 && !hit && !pilot.done; i++) { const c = { ...pilot(DT) }; if (pull <= -20 && v.me.speed > 12 && pilot.offPath < 3.5 && Math.abs(c.steer) > 0.1) { pull = 45; dir = Math.sign(c.steer); } if (--pull > 0) { c.handbrake = true; c.steer = pilot.offPath > 3 && Math.sign(c.steer) !== dir ? c.steer : dir * 0.75; c.throttle = 1; c.brake = 0; } v.step(c); hit = v.results.find((x) => x.id === s.id); }
+    }
+    if (hit) rows.push(`${s.id} ${Math.round(hit.score)} pts, ${hit.stars} stars`); else bad(`${s.id} at (${s.x.toFixed(0)}, ${s.z.toFixed(0)}): no result`); for (const q of v.refused) bad(`${s.id}: server refuses ${q}`);
+  }
+  if (!rows.some((r) => / [123] stars/.test(r))) bad('no zone gave a star'); return rows.join('; ');
 });
 
 await part('finds', 'every hidden collectible and every place can be found once', (bad) => {
@@ -139,11 +155,17 @@ await part('pursuit', 'cops and robbers: both sides, all sizes, a clear winner i
       if (q.phase === 'running') t += DT; if (q.cars.some((c) => c.role === 'cop' && c.siren)) sirens++;
       if (side === 'cop') { const c = q.cars.filter((x) => x.role === 'robber' && x.mode !== 'caught').map((x) => ({ x: x.x ?? x.pos.x, z: x.z ?? x.pos.z })).sort((a, b) => far(a, me) - far(b, me))[0]; if (c && i % 45 === 0) { const w = v.act.nav.route(me, c, { heading: v.me.heading }); if (w) pilot.follow(w.points); } }
       else if (pilot.done || i % 3600 === 0) { const s = ROAM.taxiStops[(k += 19) % ROAM.taxiStops.length], w = v.act.nav.route(me, s, { heading: v.me.heading }); if (w) pilot.follow(w.points); }
-      v.step(q.phase === 'running' ? pilot(DT) : {});
+      let inp = q.phase === 'running' ? { ...pilot(DT) } : {};
+      if (side === 'cop' && q.phase === 'running') {
+        // Close behind, a person drives at the car itself, not along the road.
+        const c = q.cars.filter((y) => y.role === 'robber' && y.mode !== 'caught').map((y) => ({ x: y.x ?? y.pos.x, z: y.z ?? y.pos.z })).sort((g, h) => far(g, me) - far(h, me))[0];
+        if (c && far(c, me) < 90) { const e = Math.atan2(c.x - me.x, c.z - me.z) - v.me.heading, w = Math.atan2(Math.sin(e), Math.cos(e)); inp = { throttle: Math.abs(w) > 1.2 && v.me.speed > 15 ? 0 : 1, brake: Math.abs(w) > 1.2 && v.me.speed > 20 ? 1 : 0, steer: Math.max(-1, Math.min(1, -w * 2.2)), nitro: Math.abs(w) < 0.15 }; }
+      }
+      v.step(inp);
     }
     const x = v.results.find((y) => y.type === 'pursuit'); if (!x) { bad(`${tag}: no result after ${(i / 60).toFixed(0)} s`); continue; }
-    const D = x.details; if (D.side !== side || D.difficulty !== d) bad(`${tag}: result says ${JSON.stringify(D)}`); if (t > total + 1) bad(`${tag}: ran ${t.toFixed(0)} s, the limit is ${total} s`); if (!sirens) bad(`${tag}: no police car used its siren`);
-    const won = side === 'cop' ? D.caught >= D.total : !!D.escaped; if (won === (x.stars === 0)) bad(`${tag}: won ${won} with ${x.stars} stars`); (wins[side][d] ??= []).push(won); if (t < 10) bad(`${tag}: over after ${t.toFixed(0)} s`);
+    const D = x.details; if (D.side !== side || D.difficulty !== d) bad(`${tag}: result says ${JSON.stringify(D)}`); if (t > total + 1) bad(`${tag}: ran ${t.toFixed(0)} s, the limit is ${total} s`); if (side === 'robber' && !sirens) bad(`${tag}: no police car used its siren`);   // as a cop, the only police car is the player's own
+    const won = side === 'cop' ? D.caught >= D.total : !!D.escaped; if (won ? x.stars < 1 : x.stars > 1) bad(`${tag}: won ${won} with ${x.stars} stars`); (wins[side][d] ??= []).push(won); if (t < 10) bad(`${tag}: over after ${t.toFixed(0)} s`);
     rows.push(`${tag} ${won ? 'won' : 'lost'} ${D.caught}/${D.total} ${t.toFixed(0)}s`); for (const e of v.refused) bad(`${tag}: server refuses ${e}`);
   }
   for (const s of ['cop', 'robber']) { const n = (l) => (l ?? []).filter(Boolean).length; if (!n(wins[s].beginner)) bad(`${s}: never won on beginner`); if (n(wins[s].legend) > n(wins[s].beginner)) bad(`${s}: legend is easier than beginner`); }

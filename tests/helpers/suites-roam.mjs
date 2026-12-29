@@ -229,6 +229,11 @@ export default (h) => {
     async football() {
       const s = await open(), { page } = s, site = ROAM.sites.find((k) => k.type === 'football'), gate = site.gate || site;
       await roam(page, { fresh: true });
+      await R.check('football', 'the pause menu leads to a match from anywhere', async () => {
+        await page.keyboard.press('Escape'); await waitScreen(page, 'roampause'); await click(page, 'football'); await waitScreen(page, 'footballsetup');
+        await click(page, 'kickoff'); await waitScreen(page, 'roam'); assert(await page.evaluate(() => !!__game.activities.state.football), 'no match began');
+        await page.evaluate(() => { __game.session.stopActivity(); __game.fastForward(0.2); });
+      });
       for (const size of [1, 2, 3]) {
         await R.check('football', `${size} against ${size}: from the gate to full time, and it pays`, async () => {
           const before = (await prof(page)).credits;
@@ -273,13 +278,22 @@ export default (h) => {
               const S = q.act.state.pursuit, me = q.player.pos, at = (c) => ({ x: c.x ?? c.pos.x, z: c.z ?? c.pos.z }), far = (c) => Math.hypot(at(c).x - me.x, at(c).z - me.z); let goal = null;
               if (S.side === 'cop') { if (i % 20 === 0) goal = S.cars.filter((c) => c.role === 'robber' && c.mode !== 'caught').sort((a, b) => far(a) - far(b))[0]; if (goal) goal = at(goal); } else if (ap.done || i % 1500 === 0) goal = q.R.taxiStops[(k += 19) % q.R.taxiStops.length];
               if (goal) { const w = q.act.nav.route(me, goal, { heading: q.player.heading }); if (w) ap.follow(w.points); }
-              g.setInput(S.phase === 'running' ? { ...ap(1 / 30) } : { throttle: 0 }); q.step(1 / 30);
+              let inp = S.phase === 'running' ? { ...ap(1 / 30) } : { throttle: 0 };
+              const c = S.side === 'cop' && S.phase === 'running' && S.cars.filter((y) => y.role === 'robber' && y.mode !== 'caught').sort((y, z) => far(y) - far(z))[0];
+              if (c && far(c) < 90) { const e = Math.atan2(at(c).x - me.x, at(c).z - me.z) - q.player.heading, w = Math.atan2(Math.sin(e), Math.cos(e)); inp = { throttle: Math.abs(w) > 1.2 && q.player.speed > 15 ? 0 : 1, brake: Math.abs(w) > 1.2 && q.player.speed > 20 ? 1 : 0, steer: Math.max(-1, Math.min(1, -w * 2.2)), nitro: Math.abs(w) < 0.15 }; }
+              g.setInput(inp); q.step(1 / 30);
             }
             window.__chaseK = k; g.setInput(null); return q.act.state.pursuit?.phase ?? 'over';
           }, sec);
-          await chase(14); await sleep(700); await shot(page, `pursuit-${side}-${count}`); await chase(900);
+          await chase(14); await sleep(700); await shot(page, `pursuit-${side}-${count}`);
+          if (side === 'robber') {
+            // The player must be able to tell the police from other cars.
+            const plain = await page.evaluate(() => __game.roam.state.traffic.filter((c) => c.role === 'cop').map((c) => ({ id: c.id, body: c.body, look: c.look, carId: c.carId, police: c.police }))); assert(plain.length === count, `${plain.length} police cars`);
+assert(plain.every((c) => c.body === 'patrol'), `the police cars look like ordinary ones: ${JSON.stringify(plain[0])}`);
+          } await chase(900);
           await waitScreen(page, 'pursuitresult'); await sleep(800); await shot(page, `pursuit-result-${side}-${count}`); await layoutOk(page);
-          const got = (await prof(page)).credits - before; assert(got > 0, 'the chase paid nothing');
+          const got = (await prof(page)).credits - before, none = await page.evaluate(() => /Stopped\s*0 of/.test(document.querySelector('#ui dl')?.textContent ?? ''));
+          assert(none ? got === 0 : got > 0, `${none ? 'nobody was caught' : 'the chase was played'}, and it paid ${got}`);
           const text = await page.evaluate(() => document.querySelector('#ui h1').textContent); won[`${side}${count}`] = /win|caught them|free|away|clear/i.test(text);
           await click(page, 'continue'); await waitScreen(page, 'roam'); return `"${text}", +${got} credits`;
         });
@@ -342,16 +356,16 @@ export default (h) => {
       const found = await page.evaluate(async (list) => {
         const T = await import('three'), g = __game, { world, renderer, session } = g, W = 192, HH = 108, rt = new T.WebGLRenderTarget(W, HH), cam = new T.PerspectiveCamera(70, W / HH, 0.25, 9000), px = new Uint8Array(W * HH * 4), out = [], made = new Map();
         const paint = (one, inst) => { const k = `${one}`; if (!made.has(k)) { const m = new T.MeshBasicMaterial({ side: T.DoubleSide, fog: false }); m.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', `gl_FragColor = (gl_FrontFacing || ${!one}) ? vec4(0., 1., 0., 1.) : vec4(1., 0., 0., 1.);`).replace('#include <tonemapping_fragment>', '').replace('#include <colorspace_fragment>', ''); }; m.customProgramCacheKey = () => `qa${k}`; made.set(k, m); } return made.get(k); };
-        const name = (o) => { for (let k = o; k; k = k.parent) if (k.name) return k.name; return ''; }, skip = /sky|cloud|fx|marker|route|shadow|star|sun|moon|rain|snowfall|particle|car|player|beam|glow/i, ray = new T.Raycaster();
+        const name = (o) => { for (let k = o; k; k = k.parent) if (k.name) return k.name; return ''; }, skip = /sky|cloud|fx|marker|route|shadow|star|sun|moon|rain|snowfall|particle|car|player|wheel|brake|flame|driver|rider|beam|glow/i, ray = new T.Raycaster();
         const frames = (n) => new Promise((r) => { const f = () => (n-- > 0 ? requestAnimationFrame(f) : r()); f(); });
         session.paused = true;
         for (const p of list) {
           session.roam.teleport(p.x, p.z, p.a); session.roam.step(1 / 60, {}); await frames(6); const y = session.map.heightAt(p.x, p.z), swap = [], hid = [];
-          world.scene.traverse((o) => { if (!o.isMesh || !o.visible) return; const m = Array.isArray(o.material) ? o.material[0] : o.material; if (skip.test(name(o)) || m.transparent || m.depthWrite === false) { hid.push(o); return; } swap.push([o, o.material]); });
+          world.scene.traverse((o) => { if ((o.isPoints || o.isLine) && o.visible) { hid.push(o); return; } if (!o.isMesh || !o.visible) return; const m = Array.isArray(o.material) ? o.material[0] : o.material; if (skip.test(name(o)) || ((m.transparent || m.depthWrite === false) && !/water|sea/i.test(name(o)))) { hid.push(o); return; } swap.push([o, o.material]); });
           for (const o of hid) o.visible = false; for (const [o, m] of swap) { const k = Array.isArray(m) ? m[0] : m; o.material = paint(k.side === T.FrontSide); }
           const bg = world.scene.background, env = world.scene.fog; world.scene.background = null; world.scene.fog = null;
           for (const [hgt, off] of [[1, 0], [3.2, 0], [1.6, p.w / 2 + 2]]) for (let d = 0; d < 4; d++) {
-            const h = p.a + (d * Math.PI) / 2, cx = p.x - Math.cos(p.a) * off, cz = p.z + Math.sin(p.a) * off, cy = Math.max(session.map.heightAt(cx, cz), off ? -1e9 : y) + hgt;
+            const h = p.a + (d * Math.PI) / 2, cx = p.x - Math.cos(p.a) * off, cz = p.z + Math.sin(p.a) * off, cy = Math.max(session.map.heightAt(cx, cz), off ? -1e9 : y) + hgt; if (cy < session.map.ROAM.waterLevel + 0.6) continue;       // nobody looks from under water
             cam.position.set(cx, cy, cz); cam.lookAt(cx + Math.sin(h) * 20, cy - 1.2, cz + Math.cos(h) * 20); cam.updateMatrixWorld();
             renderer.setRenderTarget(rt); renderer.setClearColor(0x0000ff, 1); renderer.clear(); renderer.render(world.scene, cam); renderer.readRenderTargetPixels(rt, 0, 0, W, HH, px);
             let back = 0, hole = 0, bx = 0, by = 0; const lim = Math.floor(HH * 0.36);          // rows well below the horizon
@@ -422,6 +436,49 @@ export default (h) => {
         });
       }
       await s.close();
+    },
+
+    /** improvements.md, third list: relay cars must really change, a handbrake, a first-person view, and an interior for every car. */
+    async third() {
+      const s = await open(), { page } = s;
+      /** What is drawn where a car stands: its largest mesh. */
+      const drawn = () => page.evaluate(() => {
+        const c = __game.race.state.cars.find((k) => k.isPlayer); let best = null, n = 0; __game.world.scene.updateMatrixWorld(true);
+        __game.world.scene.traverse((o) => { if (!o.isMesh || o.isInstancedMesh || !o.visible) return; const e = o.matrixWorld.elements; if (Math.hypot(e[12] - c.pos.x, e[14] - c.pos.z) > 0.6) return; const t = o.geometry.index?.count ?? o.geometry.attributes.position.count; if (t > n) { n = t; best = o.geometry; } });
+        return { leg: c.leg, carId: c.carId, tris: Math.round(n / 3), geometry: best?.uuid ?? null };
+      });
+      await R.check('third', 'relay: the car that is drawn changes at every hand-over, without a stop', async () => {
+        await start(page, { trackId: 'smaragd-lakes', mode: 'relay', seed: 3 }); await drive(page, 6); await sleep(400); const seen = [await drawn()]; await shot(page, 'relay-1');
+        for (const leg of [2, 3]) {
+          for (let i = 0; i < 90 && (await drawn()).leg < leg; i++) await drive(page, 1);
+          const gap = await page.evaluate(async () => { let last = performance.now(), worst = 0; for (let i = 0; i < 40; i++) { await new Promise((r) => requestAnimationFrame(r)); const n = performance.now(); worst = Math.max(worst, n - last); last = n; } return worst; });
+          seen.push(await drawn()); await shot(page, `relay-${leg}`); assert(gap < 120, `the picture stood still for ${gap.toFixed(0)} ms at hand-over ${leg - 1}`);
+        }
+        assert(seen.every((x) => x.geometry), `no car found: ${JSON.stringify(seen)}`); assert(new Set(seen.map((x) => x.geometry)).size === 3 && new Set(seen.map((x) => x.carId)).size === 3, `drawn cars: ${JSON.stringify(seen)}`);
+        return seen.map((x) => x.carId).join(', ');
+      });
+      for (const where of ['a race', 'Valmora']) await R.check('third', `the handbrake key starts a slide in ${where}`, async () => {
+        const car = () => page.evaluate(() => { const c = __game.race ? __game.race.state.cars.find((k) => k.isPlayer) : __game.roam.state.player; return { v: c.speed, drift: Math.abs(c.drift), hand: !!c.handbrake, on: !!c.drifting }; });
+        if (where === 'a race') { await start(page, { trackId: 'smaragd-lakes', mode: 'timetrial', seed: 3 }); await drive(page, 6); await page.keyboard.down('ArrowUp'); await page.waitForFunction(() => { const c = __game.race.state.cars[0]; return !c.airborne && !c.offroad && c.speed > 30; }, { timeout: 15000 }); await sleep(300); } else { await roam(page, { ...ROAM.spawn }); await page.keyboard.down('ArrowUp'); await sleep(3500); }
+        await page.keyboard.down('ArrowUp'); await page.keyboard.down('ArrowRight'); await page.keyboard.down('ShiftLeft'); await sleep(450); const c = await car(); await shot(page, `handbrake-${where === 'a race' ? 'race' : 'valmora'}`);
+        for (const k of ['ShiftLeft', 'ArrowRight', 'ArrowUp']) await page.keyboard.up(k); assert(c.hand, 'Shift does not pull the handbrake'); assert(c.on && c.drift > 0.15, `no slide: ${JSON.stringify(c)}`); return `slide ${c.drift.toFixed(2)} at ${(c.v * 3.6).toFixed(0)} km/h`;
+      });
+      await R.check('third', 'first person in Valmora: cockpit drawn, HUD readable', async () => { await page.evaluate(() => __game.app.applySettings({ camera: 'cockpit' })); await run(page, 3); await sleep(900); await shot(page, 'cockpit-valmora'); await layoutOk(page); });
+      const looks = [];
+      for (const c of CARS) await R.check('third', `${c.id}: races in first person with its own interior`, async () => {
+        const before = s.problems.length; await start(page, { trackId: 'smaragd-lakes', mode: 'timetrial', carId: c.id, seed: 3 }); await page.evaluate(() => __game.app.applySettings({ camera: 'cockpit' })); await drive(page, 7); await sleep(500); await shot(page, `cockpit-${c.id}`);
+          const view = await page.evaluate(() => { let inside = false; __game.world.scene.traverse((o) => { if (o.name === 'interior' && o.visible) inside = true; }); return { inside, camera: __game.app.settings.camera }; });
+        // The interior alone, in one colour of paint, from the driver's eyes.
+        looks.push([c.id, await page.evaluate(async (id) => {
+          const T = await import('three'), { createInterior } = await import('/js/world/interiors.js'), I = createInterior(id, '#c94f3a'), sc = new T.Scene(), W = 192, H = 108, cam = new T.PerspectiveCamera(75, W / H, 0.03, 20), rt = new T.WebGLRenderTarget(W, H), px = new Uint8Array(W * H * 4), r = __game.renderer;
+          sc.add(I.group, new T.HemisphereLight('#fff', '#667', 2)); I.update({ speed: 30, topSpeed: 60, nitro: 0.5, steer: 0, dt: 0.016 }); cam.position.set(I.eye.x, I.eye.y, I.eye.z); cam.lookAt(I.eye.x, I.eye.y - 0.25, I.eye.z + 1); r.setRenderTarget(rt); r.setClearColor(0, 0); r.clear(); r.render(sc, cam); r.readRenderTargetPixels(rt, 0, 0, W, H, px); r.setRenderTarget(null); r.setClearColor(0x120c34, 1); I.dispose(); rt.dispose(); return Array.from(px);
+        }, c.id)]); const bad = s.problems.slice(before).filter((p) => p.kind !== 'warn'); assert(!bad.length, bad.slice(0, 2).map((p) => p.text).join('\n')); assert(looks.at(-1)[1].some((v, i) => i % 4 === 3 && v), 'the interior is empty'); assert(view.inside, `the race shows no interior (camera setting: ${view.camera})`);
+      });
+      await R.check('third', 'no two interiors are the same', () => {
+        const pairs = []; for (let i = 0; i < looks.length; i++) for (let j = i + 1; j < looks.length; j++) { const a = looks[i][1], b = looks[j][1]; let d = 0, n = 0; for (let k = 0; k < a.length; k += 4) if (a[k + 3] || b[k + 3]) { n++; d += (Math.abs(a[k] - b[k]) + Math.abs(a[k + 1] - b[k + 1]) + Math.abs(a[k + 2] - b[k + 2])) / 765; } pairs.push([d / n, looks[i][0], looks[j][0]]); }
+        pairs.sort((x, y) => x[0] - y[0]); const same = pairs.filter(([d]) => d < 0.02); assert(!same.length, `${same.length} pairs, ${new Set(same.flatMap((x) => x.slice(1))).size} cars: ${same.slice(0, 8).map(([d, a, b]) => `${a}=${b} (${(d * 100).toFixed(1)}%)`).join(', ')}`); return `closest: ${pairs.slice(0, 3).map(([d, a, b]) => `${a}/${b} ${(d * 100).toFixed(0)}%`).join(', ')}`;
+      });
+      await R.check('third', 'no console errors', () => noProblems(s)); await s.close();
     },
 
     /** Nothing is set by hand here: the shortcuts are found and the car is earned by driving. */

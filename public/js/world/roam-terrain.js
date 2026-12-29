@@ -35,9 +35,9 @@ export function makePainter(map) {
   };
 }
 
-export function createTerrain({ map, U, mat, scene, quality }) {
+export function createTerrain({ map, U, mat, scene, level }) {
   const { GRID } = map, H = GRID.h, RD = GRID.road, N = GRID.n, paint = makePainter(map), root = new THREE.Group(); root.name = 'terrain'; scene.add(root);
-  const S = SPLIT * (quality === 'low' ? 0.8 : 1), W = Q + 1, levels = [8, 16, 32, 64, 128];
+  const S = SPLIT * level.split, W = Q + 1, levels = [8, 16, 32, 64, 128];
   // Heights per level: a coarse point near a road takes the lowest ground around it, so big triangles cannot rise over the tarmac.
   const LH = levels.map((st, l) => {
     const k = st / 8, n = (N - 1) / k + 1, a = new Float32Array(n * n);
@@ -78,7 +78,7 @@ export function createTerrain({ map, U, mat, scene, quality }) {
 
   // ---- beyond the map: ranges on three sides, falling to the sea in the south. One mesh, heights continue from the map's edge.
   const far = (() => {
-    const E = [0, 50, 110, 180, 260, 350, 450, 570, 700, 850, 1020, 1200, 1400, 1620, 1870, 2150, 2500, 2900, 3400, 4000, 4700], per = 256, P = [], c = new THREE.Color(), sn = pal.snow, rk = pal.rock, gr = pal.forest, pos = [], col = [], tint = [0, 0, 0], M = HALF - 6;
+    const E = [0, 50, 110, 180, 260, 350, 450, 570, 700, 850, 1020, 1200, 1400, 1620, 1870, 2150, 2500, 2900, 3400, 4000, 4700], per = level.ring, cut = 512 / per, P = [], c = new THREE.Color(), sn = pal.snow, rk = pal.rock, gr = pal.forest, pos = [], col = [], tint = [0, 0, 0], M = HALF - 6;
     const edge = []; for (let i = 0; i < per; i++) edge.push([-1 + (2 * i) / per, -1]); for (let i = 0; i < per; i++) edge.push([1, -1 + (2 * i) / per]); for (let i = 0; i < per; i++) edge.push([1 - (2 * i) / per, 1]); for (let i = 0; i < per; i++) edge.push([-1, 1 - (2 * i) / per]);
     for (const d of E) P.push(edge.map(([u, v]) => { const k = (HALF + d) / HALF, x = u * HALF * k, z = v * HALF * k, h0 = LH[3].a[Math.round(clamp((v + 1) / 2) * 64) * LH[3].n + Math.round(clamp((u + 1) / 2) * 64)]; if (!d) return [u * HALF, LH[0].a[Math.round((v + 1) * 256) * LH[0].n + Math.round((u + 1) * 256)], v * HALF];
       const south = smooth(1250, 1750, z), rise = smooth(0, 1500, d) * (140 + 760 * Math.pow(ridged(x * 0.00052 + 4, z * 0.00052 + 8, 5), 1.7) * (z < 0 ? 1.15 : 0.85)) * (0.6 + 0.4 * smooth(-1500, 1500, -z)), h = lerp(h0, 90, smooth(0, 700, d)) + rise + (fbm(x * 0.004, z * 0.004, 3) - 0.5) * 70 * smooth(0, 300, d); return [x, lerp(h, -40, south), z]; }));
@@ -87,9 +87,9 @@ export function createTerrain({ map, U, mat, scene, quality }) {
       c.copy(gr[0]).lerp(gr[1], w); c.lerp(rk[0], smooth(0.1, 0.45, 1 - n.y) * 0.9).lerp(rk[1], w * 0.3); c.lerp(sn[0], smooth(210, 300, y + (w - 0.5) * 150) * smooth(0.42, 0.62, n.y)); const off = Math.max(Math.abs(x), Math.abs(z)) - HALF; if (off < 330) { paint(clamp(x, -M, M), clamp(z, -M, M), Math.max(1, y), tint, 0, 8); const k = smooth(60, 330, off); c.setRGB(lerp(tint[0], c.r, k), lerp(tint[1], c.g, k), lerp(tint[2], c.b, k)); } // the land's own colours carry on over the seam
       for (const p of [a, b, d]) { pos.push(p[0], p[1], p[2]); col.push(c.r, c.g, c.b); } };
     for (let j = 0; j < P.length - 1; j++) for (let i = 0; i < edge.length; i++) { const k = (i + 1) % edge.length, a = P[j][i], b = P[j][k], d = P[j + 1][i], f = P[j + 1][k]; if (Math.max(a[1], b[1], d[1], f[1]) < -20) continue; if ((i + j) & 1) { tri(a, b, d); tri(b, f, d); } else { tri(a, b, f); tri(a, f, d); } }
-    // the seam: the map's edge has a point every 8 m, the ranges one every 16 m. Faces fill what lies between the two lines, and an apron hangs below
+    // the seam: the map's edge has a point every 8 m, the ranges fewer. Faces fill what lies between the two lines, and an apron hangs below
     const L0 = LH[0], rim = (i, side) => { const k = side === 0 ? i : side === 1 ? i * L0.n + L0.n - 1 : side === 2 ? (L0.n - 1) * L0.n + i : i * L0.n, v = i * 8 - HALF; return side === 0 ? [v, L0.a[k], -HALF] : side === 1 ? [HALF, L0.a[k], v] : side === 2 ? [v, L0.a[k], HALF] : [-HALF, L0.a[k], v]; };
-    for (let q = 0; q < 4; q++) for (let i = 0; i < L0.n - 1; i++) { const a = rim(i, q), b = rim(i + 1, q), lo = (w) => [w[0], w[1] - 70, w[2]], i0 = i - (i % 2), A = rim(i0, q)[1], B = rim(i0 + 2, q)[1], ch = (w, k) => [w[0], A + ((B - A) * (k - i0)) / 2, w[2]], ca = ch(a, i), cb = ch(b, i + 1); tri(a, b, ca); tri(b, cb, ca); tri(a, b, lo(a)); tri(b, lo(b), lo(a)); }
+    for (let q = 0; q < 4; q++) for (let i = 0; i < L0.n - 1; i++) { const a = rim(i, q), b = rim(i + 1, q), lo = (w) => [w[0], w[1] - 70, w[2]], i0 = i - (i % cut), A = rim(i0, q)[1], B = rim(i0 + cut, q)[1], ch = (w, k) => [w[0], A + ((B - A) * (k - i0)) / cut, w[2]], ca = ch(a, i), cb = ch(b, i + 1); tri(a, b, ca); tri(b, cb, ca); tri(a, b, lo(a)); tri(b, lo(b), lo(a)); }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setAttribute('glow', new THREE.BufferAttribute(new Float32Array(pos.length / 3), 1)); g.computeVertexNormals(); return g;
   })();
 
@@ -108,9 +108,9 @@ export function createTerrain({ map, U, mat, scene, quality }) {
       }`,
   });
   const wg = (() => {
-    const p = [], d = [], idx = [], st = 16, n = (HALF * 2) / st, vi = new Int32Array((n + 1) * (n + 1)).fill(-1), at = (i, j) => { const k = j * (n + 1) + i; if (vi[k] < 0) { const x = i * st - HALF, z = j * st - HALF; vi[k] = d.length; p.push(x, 0, z); d.push(-map.groundAt(x, z)); } return vi[k]; }, hh = (i, j) => H[j * 2 * N + i * 2];
+    const p = [], d = [], idx = [], st = level.sea, sk = st / 8, n = (HALF * 2) / st, vi = new Int32Array((n + 1) * (n + 1)).fill(-1), at = (i, j) => { const k = j * (n + 1) + i; if (vi[k] < 0) { const x = i * st - HALF, z = j * st - HALF; vi[k] = d.length; p.push(x, 0, z); d.push(-map.groundAt(x, z)); } return vi[k]; }, hh = (i, j) => H[j * sk * N + i * sk];
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) if (Math.min(hh(i, j), hh(i + 1, j), hh(i, j + 1), hh(i + 1, j + 1)) < 0.4) idx.push(at(i, j), at(i, j + 1), at(i + 1, j), at(i + 1, j), at(i, j + 1), at(i + 1, j + 1));
-    const quad = (x0, z0, x1, z1) => { const k = d.length; p.push(x0, 0, z0, x0, 0, z1, x1, 0, z0, x1, 0, z1); d.push(13, 13, 13, 13); idx.push(k, k + 1, k + 2, k + 2, k + 1, k + 3); }; quad(-9000, HALF, 9000, 11000); quad(-9000, 1500, -HALF, HALF); quad(HALF, 1450, 9000, HALF);
+    const quad = (x0, z0, x1, z1) => { const k = d.length; p.push(x0, 0, z0, x0, 0, z1, x1, 0, z0, x1, 0, z1); d.push(13, 13, 13, 13); idx.push(k, k + 1, k + 2, k + 2, k + 1, k + 3); }; quad(-9000, HALF, 9000, 11000); quad(-9000, 900, -HALF, HALF); quad(HALF, 900, 9000, HALF);
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('depth', new THREE.Float32BufferAttribute(d, 1)); g.setIndex(idx); return g;
   })();
   const water = new THREE.Mesh(wg, waterMat); water.name = 'water'; water.renderOrder = 2; water.frustumCulled = false; scene.add(water);

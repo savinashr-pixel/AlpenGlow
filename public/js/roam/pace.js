@@ -1,11 +1,12 @@
 // How fast a route can be driven: speed limits from bends and surfaces, with braking and acceleration worked in.
 // Used for fare times, race rivals, speed-trap and jump targets.
+import { MAX_SPEED } from '../../../shared/limits.js';
 import { SURFACES } from '../physics/vehicle.js';
 import { clamp, wrap } from './util.js';
 
 /** Turns car stats into the numbers the profile needs. `use` is the share of the grip a driver dares to use. */
 export function driverSpec(stats = {}, { use = 0.62, top = 1, accel = 1 } = {}) {
-  return { top: (stats.topSpeed ?? 70) * top, accel: (stats.accel ?? 18) * 0.7 * accel, corner: (25 + 17 * (stats.grip ?? 0.6)) * use, brake: 13 };
+  return { top: Math.min(MAX_SPEED, (stats.topSpeed ?? 62) * top), accel: (stats.accel ?? 18) * 0.7 * accel, corner: (25 + 17 * (stats.grip ?? 0.6)) * use, brake: 13 };
 }
 
 /** Speed at each point of a route and the seconds to get there: {v, t, time}. v0 = speed at the start. */

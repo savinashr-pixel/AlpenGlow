@@ -2,16 +2,18 @@
 // Road space means a car can never tunnel through or fall off the track, and laps are exact.
 
 import { rampProfile, EDGE } from '../../../shared/track.js';   // resolves to /shared/track.js in the browser too
+import { MAX_SPEED, helpedTop } from '../../../shared/limits.js';
 import { NO_SKILL, skillValue } from './skills.js';
 
 export const TUNING = {
   shoulder: 5,          // the car's centre may go this far past the road edge; the barrier stands 1 m further out
   narrow: 0.5,          // the same on bridges and in tunnels
   carLen: 4.4, carWid: 2.0,
+  kerb: 0.5, kerbEase: 3,   // inner edge of a bend: the last metres are taken gently, and the car settles this far inside the line
   gravity: 19,          // arcade gravity, for jumps
   launchSoft: 7,        // m/s upwards at take-off before it is damped
   brake: 36, reverse: 10,
-  nitroTop: 1.2, nitroAccel: 2.0,
+  nitroAccel: 2.0,      // what nitro, boosts and slipstream add to the top speed is in shared/limits.js
   nitroStart: 0.5,      // how full the bar is on the grid
   nitroMin: 0.04,       // needed to light it again after it ran dry
   padFill: 1 / 50,      // share of the bar per metre driven on a pad
@@ -19,9 +21,13 @@ export const TUNING = {
   driftFill: [0.03, 0.1], draftFill: 0.035, jumpFill: 0.2, rollFill: 0.4, crestFill: 0.08, cutFill: 0.2,
   rollTime: 0.6,        // a barrel roll needs at least this long in the air
   rollEnough: 0.72,     // share of the turn from which the car rights itself and the landing still counts
-  draftTop: 0.055, boostTop: 0.07,
   offroadTop: 0.52,
   limpTop: 0.55,
+  handBrake: 17,        // slowing with the handbrake alone (the foot brake does 36)
+  handDrag: 0.12,       // what a handbrake slide costs, as a share of the car's own pull, so slow and fast cars pay alike
+  handCatch: 0.4,       // this much opposite lock, held for catchTime seconds, catches a handbrake slide; a tap only widens it
+  catchTime: 0.45,
+  handIn: 3.4, handOut: 5, handWide: 1,   // sideways m/s in a handbrake slide: wheel into the bend, wheel against it, hands off
   driftMin: 0.45, driftBest: 1.7, driftOver: 2.8,
 };
 
@@ -45,11 +51,11 @@ export const airTime = (vy, up) => { const rise = Math.max(0, vy) / TUNING.gravi
 /** One step of the steering column: quick to answer, eases in near the wanted angle, snaps back when released. */
 export function turnWheel(now, want, v, h) {
   const back = Math.abs(want) < Math.abs(now) || want * now < 0;
-  const rate = (back ? 9 : 5.7) * (1 - 0.18 * clamp((v - 60) / 45, 0, 1)), gap = want - now;
+  const rate = (back ? 9 : 5.7) * (1 - 0.2 * clamp((v - 48) / 32, 0, 1)), gap = want - now;
   return now + clamp(gap * Math.min(1, (back ? 20 : 15) * h), -rate * h, rate * h);
 }
 /** Calmer sideways command on fast straights, full command as soon as the road bends. */
-export const calm = (v, load) => 1 - 0.2 * clamp((v - 55) / 45, 0, 1) * (1 - clamp(load / 14, 0, 1));
+export const calm = (v, load) => 1 - 0.24 * clamp((v - 45) / 33, 0, 1) * (1 - clamp(load / 14, 0, 1));
 
 /** What the ground does to a car on a shortcut: share of top speed, and of grip. */
 export const ROUGH = {
@@ -246,20 +252,34 @@ export function stepCar(c, inp, h, env, emit) {
   const nitro = c.nitroOn;
   if (c.boostT > 0) c.boostT = Math.max(0, c.boostT - h);
 
+  // Handbrake: with some steering the rear lets go at once, and the slide lasts as long as the lever is held.
+  const pull = !!inp.handbrake && c.v > 1;
+  c.handOn = pull; if (!c.drift) c.hand = false;
+  if (c.handCd > 0) c.handCd -= h;
+  if (pull && !c.air && !off && c.v > 9 && c.handCd <= 0 && (c.drift ? !c.hand : Math.abs(c.steer) > 0.22)) {
+    if (!c.drift) { c.drift = Math.sign(c.steer); c.driftT = 0; c.straightT = 0; c.bendT = 0; emit('driftStart', { handbrake: true }); } else c.bendT = c.driftT;
+    c.hand = true;
+  }
+
   // Drift: brake-tap while steering into a bend, or lean on full lock in a loaded bend.
   const load = Math.abs(k) * c.v * c.v;
   const into = k * c.steer > 0 && Math.abs(k) > 0.0032;
   if (!c.drift) {
-    const loaded = into && !c.air && !off && c.v > 28 && Math.abs(c.steer) > 0.5;
-    c.lockT = loaded && Math.abs(c.steer) > 0.9 && load > 20 ? c.lockT + h : Math.min(0, c.lockT + h);
+    const loaded = into && !c.air && !off && c.v > 24 && Math.abs(c.steer) > 0.5;
+    c.lockT = loaded && Math.abs(c.steer) > 0.9 && load > 13 ? c.lockT + h : Math.min(0, c.lockT + h);
     if (loaded && (brk > 0.2 || c.lockT > 0.32)) { c.drift = Math.sign(k); c.driftT = 0; c.straightT = 0; emit('driftStart', {}); }
   } else {
     c.driftT += h;
     c.straightT = k * c.drift < 0.0025 ? c.straightT + h : 0;
-    const released = c.steer * c.drift < 0.3;
-    if (released || c.straightT > 0.2 || c.v < 22 || off) {
-      const t = c.driftT;
-      if (!off && c.v >= 22 && t > T.driftMin) {
+    // Only time spent sliding round a bend earns anything, so swerving along a straight does not.
+    if (c.hand && k * c.drift > 0.0015) c.bendT += h;
+    c.catchT = c.hand && c.steer * c.drift < -T.handCatch ? c.catchT + h : 0;
+    const caught = c.catchT > T.catchTime;
+    const over = c.hand ? !pull || caught || c.v < 8 || off : c.steer * c.drift < 0.3 || c.straightT > 0.2 || c.v < 19 || off;
+    if (over) {
+      const t = c.hand ? c.bendT : c.driftT;
+      if (caught) c.handCd = 0.25;
+      if (!off && c.v >= 19 && t > T.driftMin) {
         // Full reward for letting go around driftBest; holding far too long earns little.
         const q = t <= T.driftBest ? (t - T.driftMin) / (T.driftBest - T.driftMin)
           : 1 - (t - T.driftBest) / (T.driftOver - T.driftBest);
@@ -269,10 +289,10 @@ export function stepCar(c, inp, h, env, emit) {
         emit('driftBoost', { quality, time: t, nitro });
       }
       c.vd *= 0.75;                                                // the tyres bite again: a clear end to the slide
-      c.drift = 0; c.driftT = 0; c.lockT = -0.5;
+      c.drift = 0; c.driftT = 0; c.lockT = -0.5; c.hand = false;
     }
   }
-  const drifting = c.drift !== 0;
+  const drifting = c.drift !== 0, hand = drifting && c.hand, locked = pull && !drifting && !c.air;
 
   // Fuel
   const empty = c.fuel <= 0;
@@ -284,14 +304,12 @@ export function stepCar(c, inp, h, env, emit) {
   if (c.fuel > 0.3 * c.fuelMax) c.lowWarned = false;
 
   // Forward
-  let top = c.top * c.pace * (1 + T.draftTop * c.draft * skillValue(skill, 'slipstream', 1));
-  if (nitro) top *= T.nitroTop;
-  if (c.boostT > 0) top *= 1 + T.boostTop;
+  let top = helpedTop(c.top * c.pace, nitro, c.boostT > 0, c.draft * skillValue(skill, 'slipstream', 1));
   if (off && !tough) top *= T.offroadTop + (nitro ? 0.1 : 0);
   if (br && !tough) top *= rough[0];
   if (empty) top *= T.limpTop;
   let a = 0;
-  if (thr > 0 && !(brk > 0.2 && !drifting)) {
+  if (thr > 0 && !(brk > 0.2 && !drifting) && !locked) {
     if (c.v < top) {
       const r = Math.max(0, c.v) / top;
       a = c.accel * thr * (nitro ? T.nitroAccel : 1) * (c.boostT > 0 ? 1.5 : 1) * (1 - r * r * r);
@@ -305,18 +323,22 @@ export function stepCar(c, inp, h, env, emit) {
     if (c.v > 0.5) a -= T.brake * brk * (drifting ? 0.22 : 1);
     else if (thr < 0.1) a = c.v > -T.reverse ? -9 * brk : 0;
   } else if (c.v < 0) a += 12;
+  if (locked && c.v > 0) a -= T.handBrake;
   if (c.v > 2) {
     if (!c.air) {
       // Tyres start to complain a little before the limit instead of all at once.
       const limit = gripLimit(c) * (tough ? 1 : rough[1]), over = Math.max(0, load - 0.88 * limit);
       a -= over * over / (over + 0.24 * limit) * 0.11 * (drifting ? 0.7 : 1);
       c.scrub = clamp(over / (0.3 * limit), 0, 1);
-      if (drifting) a -= 2.2 + (c.driftT > T.driftOver ? 9 : 0);
+      if (hand) a -= c.accel * (T.handDrag + (c.bendT > T.driftOver ? 0.05 : 0)) * Math.min(1, c.v / 30);
+      else if (drifting) a -= 2.2 + (c.driftT > T.driftOver ? 9 : 0);
     }
     a -= 9.8 * 0.55 * rd.gradeAt(s);
   }
   const v0 = c.v;
   c.v += a * h;
+  // The limit holds for the whole motion over the ground, downhill, shoves and sideways included.
+  if (c.v > 60) { const room = MAX_SPEED * MAX_SPEED - Math.min(400, c.vd * c.vd); if (c.v * c.v > room) c.v = Math.sqrt(room); }
   if (v0 > 0 && c.v < 0 && brk < 0.1) c.v = 0;
   if (v0 < 0 && c.v > 0 && thr < 0.1) c.v = 0;
 
@@ -326,7 +348,20 @@ export function stepCar(c, inp, h, env, emit) {
   const bank = -rd.samples[idx].right.y;
   const help = clamp(bank * Math.sign(k) * 2, -0.25, 0.35);
   const push = -k * c.v * c.v * pushCoef(c, env.wet) / (tough ? 1 : rough[1]) * (1 - help) * (c.air ? 0.3 : 1);
-  const target = c.steer * auth * (c.v < 0 ? -1 : 1) + push + c.bump;
+  let target = c.steer * auth * (c.v < 0 ? -1 : 1) + push + c.bump;
+  if (hand) {
+    // The slide carries the car round the bend by itself; the wheel only tightens or opens the line, gently near the edges.
+    const w = c.steer * c.drift, side = w > 0 ? T.handIn * w - T.handWide * (1 - w) : T.handOut * w - T.handWide, at = c.d * c.drift;
+    target = c.drift * side * bite * clamp((half - 1 - (side > 0 ? at : -at)) / 3, 0, 1) + c.bump;
+  }
+  if (!hand && !c.air && Math.abs(k) > 0.0028) {
+    // Holding the wheel over in a bend brings the car to the inner edge, not across it. Shortcut mouths stay open.
+    const dir = Math.sign(k), inward = (target - c.bump) * dir;
+    if (inward > 0) {
+      const room = half - T.kerb - c.d * dir;
+      if (room < T.kerbEase && !(br ? br.lat[idx] < tr.width / 2 + br.width / 2 + 3 : apron(c, tr))) target = c.bump + dir * inward * clamp(room / T.kerbEase, 0, 1);
+    }
+  }
   c.bump *= Math.exp(-h * 5);
   const resp = c.air ? 1.8 : drifting ? 4.5 : 6.3 + 4.3 * c.grip;
   c.vd += (target - c.vd) * (1 - Math.exp(-h * resp));

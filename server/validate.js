@@ -1,4 +1,5 @@
-import { CARS, CUPS, DIFFICULTIES, getCar, getCup, getDifficulty, getMode } from '../shared/catalog.js';
+import { CARS, CUPS, RULES, DIFFICULTIES, getCar, getCup, getDifficulty, getMode } from '../shared/catalog.js';
+import { MAX_SPEED } from '../shared/limits.js';
 import { pursuitWon } from '../shared/progression.js';
 
 export class HttpError extends Error {
@@ -6,7 +7,14 @@ export class HttpError extends Error {
 }
 const bad = (detail) => new HttpError(400, 'invalid_request', detail);
 
-const FASTEST_PLAUSIBLE = 170; // m/s; the quickest upgraded car on nitro should stay below this
+// m/s, by the rules a result was made under: before the speed limit, and with it (a little above the limit itself).
+const FASTEST = { 1: 170, [RULES]: MAX_SPEED + 0.7 };
+/** Results without a mark come from a page opened before the speed limit. */
+export function cleanRules(v) {
+  if (v == null || v === 1) return 1;
+  if (v !== RULES) throw bad('unknown rules');
+  return v;
+}
 const COLOR = /^#[0-9a-f]{6}$/i;
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 
@@ -34,7 +42,7 @@ export function cleanKey(v, what) {
 
 /** Track facts used for limits: Map id -> {length, coins}. Falls back to the cup list if tracks cannot load. */
 export async function loadTrackFacts() {
-  const facts = new Map(CUPS.flatMap((c) => c.trackIds).map((id) => [id, { length: 0, coins: null, shortcuts: [] }]));
+  const facts = new Map(CUPS.flatMap((c) => c.trackIds).map((id) => [id, { length: 0, coins: null, saving: 0, shortcuts: [] }]));
   try {
     // buildTrack adds coins of its own along the nitro pads, so the count comes from the finished track.
     const [{ TRACKS }, { buildTrack }] = await Promise.all([import('../shared/tracks.js'), import('../shared/track.js')]);
@@ -42,7 +50,11 @@ export async function loadTrackFacts() {
       const p = t.points;
       // Straight lines between points are never longer than the real curve, so this limit is safe.
       const length = p.reduce((sum, a, i) => { const b = p[(i + 1) % p.length]; return sum + Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z); }, 0);
-      facts.set(t.id, { length, coins: buildTrack(t).pickups.filter((k) => k.type === 'coin').length, shortcuts: (t.shortcuts ?? []).map((x) => x.id) });
+      const saving = (t.shortcuts ?? []).reduce((sum, x) => {
+        const own = x.points.reduce((n, a, i) => (i ? n + Math.hypot(a.x - x.points[i - 1].x, a.z - x.points[i - 1].z) : 0), 0);
+        return sum + Math.max(0, ((x.to - x.from + 1) % 1) * length - own);
+      }, 0);
+      facts.set(t.id, { saving, length, coins: buildTrack(t).pickups.filter((k) => k.type === 'coin').length, shortcuts: (t.shortcuts ?? []).map((x) => x.id) });
     }
   } catch (err) { console.error(`shared/tracks.js could not be loaded (${err.message}); lap-time and coin limits are off`); }
   return facts;
@@ -61,7 +73,7 @@ export async function loadRoamFacts(map) {
   } catch (err) { console.error(`shared/roam/map.js could not be loaded (${err.message}); free roam results are refused`); return null; }
 }
 
-const SITE_SCORES = { speedtrap: FASTEST_PLAUSIBLE, driftzone: 1e6, jump: 600, race: 3600, football: 60, pursuit: 20000 }; // m/s, points, metres, seconds, own goals, points
+const SITE_SCORES = { speedtrap: 170, driftzone: 1e6, jump: 600, race: 3600, football: 60, pursuit: 20000 }; // m/s, points, metres, seconds, own goals, points
 
 export function cleanRoamResult(body, facts) {
   asObject(body);
@@ -69,14 +81,17 @@ export function cleanRoamResult(body, facts) {
   const { type } = body;
   const isSite = typeof type === 'string' && Object.hasOwn(SITE_SCORES, type);
   if (!isSite && !['collectible', 'discover', 'taxi'].includes(type)) throw bad('unknown type');
-  const isGlobal = type === 'taxi' || type === 'pursuit'; // not tied to one place on the map
+  // Not tied to one place on the map. A chase may also name the police station or hide-out it began at.
+  const isGlobal = type === 'taxi' || (type === 'pursuit' && facts.get(body.id) !== 'pursuit');
   const out = { type, id: isGlobal ? type : body.id };
   if (!isGlobal && facts.get(out.id) !== type) throw bad('unknown id for this type');
+  const rules = cleanRules(body.rules);
+  if (rules > 1) out.rules = rules;
   const resultId = cleanKey(body.resultId, 'resultId');
   if (resultId) out.resultId = resultId;
   const details = body.details == null ? {} : asObject(body.details, 'details');
   if (isSite) {
-    out.score = num(body.score, 'score', type === 'race' ? 5 : 0, SITE_SCORES[type]);
+    out.score = num(body.score, 'score', type === 'race' ? 5 : 0, type === 'speedtrap' ? FASTEST[rules] : SITE_SCORES[type]);
     out.stars = int(body.stars, 'stars', 0, 3);
     if (type === 'race') out.details = { position: int(details.position, 'details.position', 1, 30) };
     if (type === 'race' && out.stars > Math.max(0, 4 - out.details.position)) throw bad('stars do not match position');
@@ -127,6 +142,9 @@ export function checkTrack(facts, id) {
   return id;
 }
 
+/** No lap can be quicker than this. Under the speed limit the bound is close, so shortcuts and cut corners are allowed for. */
+const fastestLap = (track, rules) => Math.max(1, (rules > 1 ? (track.length - track.saving) * 0.95 : track.length) / FASTEST[rules]);
+
 export function cleanResult(body, facts) {
   asObject(body);
   if (typeof body.trackId !== 'string' || !facts.has(body.trackId)) throw bad('unknown trackId');
@@ -134,7 +152,8 @@ export function cleanResult(body, facts) {
   if (typeof body.difficulty !== 'string' || !getDifficulty(body.difficulty)) throw bad('unknown difficulty');
   if (typeof body.finished !== 'boolean') throw bad('finished must be true or false');
   const track = facts.get(body.trackId);
-  const minLap = Math.max(1, track.length / FASTEST_PLAUSIBLE);
+  const rules = cleanRules(body.rules);
+  const minLap = fastestLap(track, rules);
   const totalCars = int(body.totalCars, 'totalCars', 1, 30);
   if (!Array.isArray(body.lapTimes) || body.lapTimes.length > 60) throw bad('lapTimes must be a list of at most 60');
   const lapTimes = body.lapTimes.map((t) => num(t, 'lap time', minLap, 7200));
@@ -146,6 +165,7 @@ export function cleanResult(body, facts) {
     bestLap: lapTimes.length ? Math.min(...lapTimes) : null, // derived, not trusted
     lapTimes, finished: body.finished,
     coins: int(body.coins ?? 0, 'coins', 0, 100000),
+    ...(rules > 1 ? { rules } : {}),
   };
   if (track.coins !== null) out.coins = Math.min(out.coins, track.coins * (lapTimes.length + 1));
   out.allCoins = body.allCoins === true && track.coins > 0 && out.coins >= track.coins;
@@ -243,6 +263,7 @@ export function cleanPreferences(body) {
 
 export function cleanGhost(body, trackId, facts) {
   asObject(body);
+  const rules = cleanRules(body.rules);
   if (!Array.isArray(body.frames) || body.frames.length < 2 || body.frames.length > 12000) throw bad('frames must be a list of 2-12000');
   const frames = body.frames.map((f) => {
     if (!Array.isArray(f) || f.length < 2 || f.length > 8) throw bad('each frame must have 2-8 numbers');
@@ -250,7 +271,7 @@ export function cleanGhost(body, trackId, facts) {
   });
   return {
     carId: carId(body.carId), color: color(body.color),
-    lapTime: num(body.lapTime, 'lapTime', Math.max(1, facts.get(trackId).length / FASTEST_PLAUSIBLE), 7200),
-    dt: num(body.dt, 'dt', 0.005, 1), frames,
+    lapTime: num(body.lapTime, 'lapTime', fastestLap(facts.get(trackId), rules), 7200),
+    dt: num(body.dt, 'dt', 0.005, 1), frames, ...(rules > 1 ? { rules } : {}),
   };
 }

@@ -1,23 +1,29 @@
 import { h, btn, fmtTime, ord, money, minimap } from '../dom.js';
 import { hints, NAV, trackDef, cupDef, unlockLines, bigUnlocks } from './common.js';
 import { MODES, CARS } from '/shared/catalog.js';
+import { keyName } from '../../input.js';
+import { trackBests } from '/shared/progression.js';
 
-const TIPS = ['Tap the brake as you turn in to start a slide, then let it go for a boost.', 'Tuck in behind a rival to pick up their slipstream.', 'Coins in a line usually mark a good way through the corner.', 'Nitro is one bar: hold to burn, let go to keep the rest.', 'Long nitro pads can fill the whole bar. The best ones sit off the racing line.', 'Corkscrew ramps send you into a barrel roll. Land straight for a big refill.', 'Every map hides at least one shortcut. Look for gaps that seem too narrow.', 'Hold the throttle just before “Go” for a perfect start.', 'Press C to change the camera while you drive.'];
-const ROAM_TIPS = ['Open the map and pick a spot to see the way there painted on the road.', 'Marmot Cabs lends you a cab. Start a shift anywhere.', 'Garages let you change car on the road.', 'The stadium runs football matches from one to three a side.'];
+const TIPS = ['Top speed is limited for everyone. Grip, acceleration and a clean line win races.', 'Steer in and hold the handbrake ({handbrake}) through the bend, then let go for a boost. Steering the other way catches the slide.', 'Tuck in behind a rival to pick up their slipstream.', 'Coins in a line usually mark a good way through the corner.', 'Nitro is one bar: hold to burn, let go to keep the rest.', 'Long nitro pads can fill the whole bar. The best ones sit off the racing line.', 'Corkscrew ramps send you into a barrel roll. Land straight for a big refill.', 'Every map hides at least one shortcut. Look for gaps that seem too narrow.', 'Hold the throttle just before “Go” for a perfect start.', 'Press {camera} to change the camera while you drive.'];
+// {action} becomes the key it is bound to, or the gamepad button.
+const PAD = { handbrake: 'B', camera: 'Y' };
+const tip = (g, list) => list[Math.random() * list.length | 0].replace(/\{(\w+)\}/g, (_, a) => (g.input.usingPad ? PAD[a] : keyName(g.input.keys[a][0])));
+const ROAM_TIPS = ['The handbrake ({handbrake}) turns the car on the spot in tight streets.', 'Open the map and pick a spot to see the way there painted on the road.', 'Marmot Cabs lends you a cab. Start a shift anywhere.', 'Garages let you change car on the road.', 'The stadium runs football matches from one to three a side.'];
 export function loading(g, { track, mode, roam }) {
-  if (roam) return { el: h('section', { style: { '--a': '#1b1249', '--b': '#6a3d97', '--c': '#ffab73', '--ac': '#ffc857' } }, h('div.ld', {}, h('div', {}, h('p.region', {}, 'Free roam'), h('h1', {}, 'Valmora'), h('p.lead', {}, ROAM_TIPS[Math.random() * ROAM_TIPS.length | 0]), h('div.ldbar', {}, h('i'))))) };
+  if (roam) return { el: h('section', { style: { '--a': '#1b1249', '--b': '#6a3d97', '--c': '#ffab73', '--ac': '#ffc857' } }, h('div.ld', {}, h('div', {}, h('p.region', {}, 'Free roam'), h('h1', {}, 'Valmora'), h('p.lead', {}, tip(g, ROAM_TIPS)), h('div.ldbar', {}, h('i'))))) };
   const m = MODES.find((x) => x.id === mode);
-  return { el: h('section', { style: { '--a': track.palette.sky[0], '--b': track.palette.sky[1], '--c': track.palette.sky[2], '--ac': track.palette.accent } }, h('div.ld', {}, minimap(track), h('div', {}, h('p.region', {}, `${m?.name || ''}, ${track.region}`), h('h1', {}, track.name), h('p.lead', {}, TIPS[Math.random() * TIPS.length | 0]), h('div.ldbar', {}, h('i'))))) };
+  return { el: h('section', { style: { '--a': track.palette.sky[0], '--b': track.palette.sky[1], '--c': track.palette.sky[2], '--ac': track.palette.accent } }, h('div.ld', {}, minimap(track), h('div', {}, h('p.region', {}, `${m?.name || ''}, ${track.region}`), h('h1', {}, track.name), h('p.lead', {}, tip(g, TIPS)), h('div.ldbar', {}, h('i'))))) };
 }
 export function race() { return { el: h('section') }; }
 
+export const K = (g, a) => g.input.keys[a].map(keyName).join(' / ');
 export function pause(g) {
   const o = g.stage?.opts || {};
   return {
     el: h('section', {}, h('div.pausebox', {}, h('p.region', {}, trackDef(o.trackId)?.name), h('h1', {}, 'Paused'),
       btn('Resume', 'resume', () => g.resume(), { cls: 'mm', focus: true }), btn('Restart race', 'restart', () => g.restartRace(), { cls: 'mm' }), btn('Settings', 'settings', () => g.ui.show('settings', { from: 'pause' }), { cls: 'mm' }),
       btn(g.cup ? 'Leave cup race' : 'Quit race', 'quit', () => g.quitRace(), { cls: 'mm' })),
-      h('table.controls', {}, h('tbody', {}, [['Steer', '← →', 'Left stick'], ['Accelerate / brake', '↑ ↓', 'RT / LT'], ['Drift', 'Brake + steer', 'LT + steer'], ['Nitro (hold)', 'Space', 'A'], ['Camera', 'C', 'Y'], ['Pause', 'Esc', 'Start']].map(([a, k, p]) => h('tr', {}, h('td', {}, a), h('td', {}, h('kbd.k', {}, k), h('kbd.p', {}, p)))))), hints(...NAV)),
+      h('table.controls', {}, h('tbody', {}, [['Steer', '← →', 'Left stick'], ['Accelerate / brake', '↑ ↓', 'RT / LT'], ['Handbrake (drift)', K(g, 'handbrake'), 'B'], ['Nitro (hold)', K(g, 'nitro'), 'A'], ['Camera', K(g, 'camera'), 'Y'], ['Pause', 'Esc', 'Start']].map(([a, k, p]) => h('tr', {}, h('td', {}, a), h('td', {}, h('kbd.k', {}, k), h('kbd.p', {}, p)))))), hints(...NAV)),
     back: () => g.resume(), start: () => g.resume(),
   };
 }
@@ -32,7 +38,7 @@ export function results(g, { result: r, rows, rewards: w, before, opts, track, e
   const pts = (v) => Math.round(v || 0).toLocaleString('en-US');
   const timeCell = (x) => (mode === 'stunt' ? `${pts(x.score)} pts` : mode === 'virus' ? `${(x.cleanTime ?? 0).toFixed(1)} s warm` : mode === 'lapdash' ? (x.bestLap ? fmtTime(x.bestLap) : 'No lap') : x.eliminated ? 'Out' : x === lead ? fmtTime(x.totalTime) : !x.totalTime ? '–' : `${x.estimated ? '≈ ' : ''}+${Math.max(0, x.totalTime - lead.totalTime).toFixed(x.estimated ? 1 : 3)}`);
   const idx = rows.indexOf(me), show = rows.length <= 9 ? rows : idx < 9 ? rows.slice(0, 9) : [...rows.slice(0, 6), null, ...rows.slice(Math.max(6, idx - 1), idx + 1)];
-  const prev = before?.trackResults?.[track.id];
+  const prev = before ? trackBests(before, track.id) : null;
   const out = me.eliminated;
   const head = mode === 'checkpoint' ? (r.finished ? 'All gates cleared' : 'Out of time') : opts.mode === 'timetrial' ? (r.finished ? fmtTime(r.bestLap) : 'Did not finish') : out ? `Out in ${ord(r.position)}` : r.position === 1 ? 'You win' : r.finished ? `${ord(r.position)} place` : 'Did not finish';
   const starRow = h('div.bigstars', {}, [0, 1, 2].map(() => h('i')));
@@ -49,7 +55,7 @@ export function results(g, { result: r, rows, rewards: w, before, opts, track, e
         : h('table.standings', {}, h('tbody', {}, show.map((x) => (x ? h('tr', { class: x.isPlayer ? 'me' : '' }, h('td.pos', {}, x.place), h('td', {}, h('i.sw', { style: { background: x.color } }), mode === 'relay' && x.team ? x.team : x.name), h('td.car', {}, mode === 'relay' && x.team ? (x.isPlayer ? (opts.legs || []).map((id) => CARS.find((c) => c.id === id)?.name).join(', ') : `Anchor: ${x.name}`) : CARS.find((c) => c.id === x.carId)?.name || ''), h('td.t', {}, timeCell(x))) : h('tr.gap', {}, h('td', { colspan: 4 }, '⋯')))))),
         h('aside.rew', {}, opts.mode !== 'timetrial' && starRow, h('div.cr', {}, h('i.coin'), credit),
           h('dl', {}, [['Race', b.race], ['Coins', b.coins], ['New stars', b.stars], ['Cup prize', b.cup], ['Achievements', b.achievements]].filter((x) => x[1]).map(([a, v]) => h('div', {}, h('dt', {}, a), h('dd', {}, `+${money(v)}`))), extra.map(([a, v]) => h('div', {}, h('dt', {}, a), h('dd', {}, v))), !solo && r.bestLap > 0 && mode !== 'lapdash' && h('div', {}, h('dt', {}, 'Best lap'), h('dd', {}, fmtTime(r.bestLap)))),
-          w?.isLapRecord && h('p.flag', {}, prev?.bestLap ? `New best lap, ${(prev.bestLap - r.bestLap).toFixed(3)} s quicker` : 'First lap time on this track'),
+          w?.isLapRecord && h('p.flag', {}, prev?.bestLap ? `New best lap, ${(prev.bestLap - r.bestLap).toFixed(3)} s quicker` : prev?.before?.bestLap ? 'First lap time here under the speed limit' : 'First lap time on this track'),
           cuts.map((id) => h('p.flag', {}, `Shortcut found${track.shortcuts?.find((x) => x.id === id)?.hint ? `: ${track.shortcuts.find((x) => x.id === id).hint}` : ''}`)),
           h('div.unlist', {}, unlockLines(w?.unlocks).map((x) => h('p.flag', {}, x))),
           !w && h('p.err', {}, error === 'locked' ? 'Practice only: this track is still locked, so nothing was earned.' : error === 'not_owned' ? 'Practice only: you do not own this car.' : 'This result could not be saved.'),
